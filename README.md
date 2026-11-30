@@ -26,3 +26,13 @@ A production implementation needs backend authorization, the shared screening st
 Run `node --check dist/app.js` and `node tests/check.cjs`.
 
 The data checks cover the 1,200-record fixture, all eight stage-state partitions, distribution reconciliation, filtered count/list consistency, period activity counts, screen rendering, view-only restrictions and interface states. These are prototype checks, not a substitute for browser accessibility or integration testing.
+
+## Login and school setup
+
+New browser sessions now open the email sign-in screen. Enter any valid email and use demo OTP `123456` (10-minute expiry, five-attempt limit, 30-second resend cooldown). This is a prototype gate, not production authentication; no email is sent.
+
+After verification: download a student or non-student CSV template, acknowledge permission, upload and validate a CSV (or use the provided sample), confirm the review, then enter the dashboard. CSV validation checks the schema, required fields, duplicate IDs, email formats, grade values, row count and size. Uploaded row contents are never persisted or transmitted. Only setup progress and the entered email persist in sessionStorage. The existing fictional dashboard dataset is not replaced by uploads.
+
+The supplied official SuHi logo appears throughout. The dashboard header has an explicit role selector for School admin and School user previews. Profile actions allow setup review and sign-out; signing out resets filters and the entry flow.
+
+Run `node tests/entry.cjs` for the login/onboarding checks. Before production, connect email/OTP authentication, account-authorised roles, real templates and import services. Confirm the final acknowledgement wording with the product owner and DPO.
