@@ -11,7 +11,7 @@ Use **the contents of this `suhi-dashboard` folder as your GitHub repository roo
 3. Open **Actions → Deploy SuHi to GitHub Pages → Run workflow**. Later pushes to `main` deploy automatically. If your branch has another name, update `branches: [main]` in `.github/workflows/deploy-pages.yml`.
 4. After deployment succeeds, the URL appears in the workflow's `github-pages` environment and under Settings → Pages. For a project repository it normally has the form `https://YOUR-USERNAME.github.io/YOUR-REPOSITORY/`.
 
-The workflow checks the JavaScript, runs the existing prototype tests and publishes **only `dist/`**. No package installation, bundler, API keys, server or custom domain is required. Do not select “Deploy from a branch” for this layout: `dist/` is published through the included Actions workflow.
+The workflow checks the JavaScript, runs the existing prototype tests and publishes **only `dist/`**. No package installation, bundler, API keys, server or custom domain is required. Alternatively, **Deploy from a branch → main → / (root)** is supported: the root `index.html` loads the same prototype assets from `dist/`. The root `.nojekyll` prevents README/Jekyll rendering. The Actions workflow remains the recommended option and publishes `dist/` directly.
 
 All scripts, styles and the logo use relative paths. Screen navigation uses query parameters while preserving the repository path, so dashboard links and refreshes work beneath a GitHub Pages project URL without server rewrites. Google Fonts is the only external visual dependency, with system-font fallbacks.
 
