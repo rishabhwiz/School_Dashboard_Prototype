@@ -1,0 +1,18 @@
+# Local OS/editor files
+.DS_Store
+**/.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Local credentials and generated archives
+.env
+.env.*
+!.env.example
+*.tar.gz
+*.zip
+node_modules/
+
+# Sites hosting metadata is not needed by GitHub Pages.
+# Existing tracked metadata is retained for the original private Site.
+.openai/

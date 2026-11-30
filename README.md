@@ -2,6 +2,23 @@
 
 High-fidelity interactive prototype based on the supplied landing-page PRD v2 (17 November 2026 amendment) and navy/purple visual reference. Start with `dist/index.html` through a static HTTP server. No dependency installation or build step is required.
 
+## Publish on GitHub Pages
+
+Use **the contents of this `suhi-dashboard` folder as your GitHub repository root**. The root must contain `.github/`, `dist/`, `tests/` and this README. Do not upload the outer Desktop/Dashboard folder or the old `suhi-dashboard.tar.gz` deployment archive.
+
+1. Create a GitHub repository and upload/commit this folder's contents to its `main` branch. Include the hidden `.github` folder and `.gitignore`. You can omit `.openai` and the local `.git` directory when copying into a new repository.
+2. In the GitHub repository, open **Settings → Pages → Build and deployment → Source → GitHub Actions**.
+3. Open **Actions → Deploy SuHi to GitHub Pages → Run workflow**. Later pushes to `main` deploy automatically. If your branch has another name, update `branches: [main]` in `.github/workflows/deploy-pages.yml`.
+4. After deployment succeeds, the URL appears in the workflow's `github-pages` environment and under Settings → Pages. For a project repository it normally has the form `https://YOUR-USERNAME.github.io/YOUR-REPOSITORY/`.
+
+The workflow checks the JavaScript, runs the existing prototype tests and publishes **only `dist/`**. No package installation, bundler, API keys, server or custom domain is required. Do not select “Deploy from a branch” for this layout: `dist/` is published through the included Actions workflow.
+
+All scripts, styles and the logo use relative paths. Screen navigation uses query parameters while preserving the repository path, so dashboard links and refreshes work beneath a GitHub Pages project URL without server rewrites. Google Fonts is the only external visual dependency, with system-font fallbacks.
+
+The login remains a demo: use a valid email and OTP **123456**. Data stays in the current browser session; SMS, authentication and imports are simulated. GitHub Pages does not add real authentication to the prototype.
+
+Official reference: [Using custom workflows with GitHub Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages).
+
 ## Preview
 
 Run `python3 -m http.server 4173 --directory dist` from this directory and open http://localhost:4173.
