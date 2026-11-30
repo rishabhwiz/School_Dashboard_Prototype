@@ -1,7 +1,7 @@
 const fs=require('fs'),vm=require('vm'),assert=require('assert');
 const nodes=new Map();const node=()=>({innerHTML:'',style:{},classList:{add(){},remove(){}},focus(){}});
 const ctx={console,Date,Set,Map,URLSearchParams,setTimeout:()=>{},clearTimeout(){},setInterval:()=>{},clearInterval(){},sessionStorage:{getItem(){return null},setItem(){}},location:{search:'',pathname:'/'},history:{pushState(){},replaceState(){}},window:{addEventListener(){},scrollTo(){}},document:{activeElement:node(),body:node(),querySelector(sel){if(!nodes.has(sel))nodes.set(sel,node());return nodes.get(sel)},addEventListener(){}}};
-vm.createContext(ctx);vm.runInContext(fs.readFileSync('dist/entry.js','utf8'),ctx);vm.runInContext(fs.readFileSync('dist/app.js','utf8'),ctx);
+vm.createContext(ctx);vm.runInContext(fs.readFileSync('dist/entry.js','utf8'),ctx);vm.runInContext(fs.readFileSync('dist/app.js','utf8'),ctx);vm.runInContext(fs.readFileSync('dist/scheduler.js','utf8'),ctx);
 vm.runInContext(`
 function check(ok,msg){if(!ok)throw new Error(msg)}
 check(entryGate(),'New visitors must see login');check(document.querySelector('#app').innerHTML.includes('email-form'),'Email screen renders first');entry.verified=true;entry.complete=true;

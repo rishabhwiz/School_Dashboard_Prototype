@@ -1,7 +1,7 @@
 const fs=require('fs'),vm=require('vm'),assert=require('assert');
 const store=new Map(),nodes=new Map();const element=()=>({innerHTML:'',value:'',style:{},classList:{add(){},remove(){}},focus(){}});
 const ctx={console,Date,Set,Map,URLSearchParams,setTimeout:()=>{},clearTimeout(){},setInterval:()=>{},clearInterval(){},sessionStorage:{getItem:k=>store.get(k)||null,setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)},location:{search:'?page=students',pathname:'/'},history:{pushState(){},replaceState(){}},window:{addEventListener(){},scrollTo(){}},document:{activeElement:element(),body:element(),querySelector(sel){if(!nodes.has(sel))nodes.set(sel,element());return nodes.get(sel)},addEventListener(){}}};
-vm.createContext(ctx);for(const file of ['dist/entry.js','dist/app.js'])vm.runInContext(fs.readFileSync(file,'utf8'),ctx);
+vm.createContext(ctx);for(const file of ['dist/entry.js','dist/app.js','dist/scheduler.js'])vm.runInContext(fs.readFileSync(file,'utf8'),ctx);
 vm.runInContext(`
 function check(x,m){if(!x)throw Error(m)}
 check(entryGate(),'Direct dashboard URL must not bypass entry');check(document.querySelector('#app').innerHTML.includes('email-form'),'Email screen');
