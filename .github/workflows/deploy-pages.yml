@@ -26,6 +26,7 @@ jobs:
           node tests/check.cjs
           node tests/entry.cjs
           node tests/ftue.cjs
+          node tests/import.cjs
           node tests/scheduler.cjs
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
