@@ -5,11 +5,13 @@ vm.createContext(ctx);for(const file of ['dist/entry.js','dist/app.js','dist/imp
 vm.runInContext(`
 function check(x,m){if(!x)throw Error(m)}
 entry.verified=true;entry.complete=true;state.role='School admin';
-check(settingsPage().includes('Open data import'),'Settings entry');
-const before=JSON.stringify(entry);importAction('templates-next',{});check(importState.step===0,'Download gate');
-importState.downloaded=['students'];importAction('templates-next',{});check(importState.step===1,'Consent step');importAction('consent-next',{});check(importState.step===1,'Consent required');importState.ack=true;importAction('consent-next',{});check(importState.step===2,'Upload unlocked');
-check(dataImportPage().includes('import-file'),'File control');importAction('sample',{});check(importState.upload.valid&&importState.upload.total===2,'Sample validates');importAction('finish-upload',{});check(importState.step===3,'Review completes');check(dataImportPage().includes('no records have been imported'),'Honest completion');check(JSON.stringify(entry)===before,'Onboarding unchanged');
+check(settingsPage().includes('Upload and review'),'Settings entry');
+const before=JSON.stringify(entry);check(importState.step===2,'Import opens directly');
+check(!dataImportPage().includes('Permission acknowledged'),'No import consent step');
+importAction('step',{dataset:{step:'0'}});check(importState.step===0,'Templates independently accessible');
+importAction('step',{dataset:{step:'2'}});check(importState.step===2&&!importState.downloaded.length,'No download gate');
+check(dataImportPage().includes('import-file'),'File control');importAction('sample',{});check(importState.upload.valid&&importState.upload.total===2,'Sample validates');importAction('finish-upload',{});check(importState.step===3,'Review completes');check(dataImportPage().includes('no records have been added'),'Honest completion');check(JSON.stringify(entry)===before,'Onboarding unchanged');
 const invalid=importValidateUpload('student_id,student_name,grade,section,guardian_email\\nA,One,99,A,bad\\nA,Two,7,A,a@example.com','students','bad.csv');check(!invalid.valid&&invalid.errors.length===3,'Invalid grade, email and duplicate detected');
-state.role='School user';check(!settingsPage().includes('Open data import'),'User cannot open import');check(dataImportPage().includes('School admin access required'),'Direct route restricted');importAction('reset',{});check(importState.step===3,'Actions guarded');state.role='School admin';importAction('reset',{});check(importState.step===0&&!importState.upload,'Reset clears file');
-console.log('PASS: settings import, sequential gates, CSV validation, admin restrictions and onboarding isolation.');
+state.role='School user';check(!settingsPage().includes('Upload and review'),'User cannot open import');check(dataImportPage().includes('School admin access required'),'Direct route restricted');importAction('reset',{});check(importState.step===3,'Actions guarded');state.role='School admin';importAction('reset',{});check(importState.step===2&&!importState.upload,'Reset clears file');
+console.log('PASS: settings import, independent template and upload entry, CSV validation, admin restrictions and onboarding isolation.');
 `,ctx);
