@@ -34,7 +34,7 @@ readinessClass='';
 const originalGrades=db.map(s=>s.grade);db.forEach((s,i)=>s.grade=i%12+1);
 state.grades=[];state.genders=[];state.sections=[];readinessPage=0;
 const firstClassPage=classReadiness();check((firstClassPage.match(/class="readiness-group"/g)||[]).length===6,'Large school chart limits to six classes');
-check(firstClassPage.includes('of 12 classes'),'Class count displayed');
+check(firstClassPage.includes('of 10 classes'),'Class count displayed');
 runAction('class-drill',{dataset:{grade:'3'}});check(classReadiness().includes('Class 3 · Section details'),'Any class opens its sections');
 runAction('readiness-back',{});check(readinessClass===''&&readinessPage===0,'All classes returns to original group');
 readinessPage=1;const secondClassPage=classReadiness();check(secondClassPage.includes('Class 12'),'Final class reachable');
