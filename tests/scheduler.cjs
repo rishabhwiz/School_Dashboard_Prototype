@@ -53,3 +53,24 @@ clean();const dupChild=db.find(x=>x.status==='Due');check(scRules(fixture([dupCh
 
 console.log('PASS: '+tested+' scheduler assertions covering rules, capacity, draft/publish, roles, setup, suggestions, backups, sync reconciliation and all six views.');
 `,context);
+
+// Simulate page reloads using the same tab storage.
+context.location.replace=()=>{};
+vm.runInContext("state.role='School admin'; schoolSetup.calendarConfigured=true; schoolSetup.academicYear='Original'; switchCalendarDemo(true)",context);
+const originalCalendar=cache.get('suhi-scheduler-manual-v2');
+const originalRoster=cache.get('suhi-demo');
+function reloadCalendar(){
+  const tab=vm.createContext({...context,window:{...context.window,queueCalendarSync(){throw Error('Unexpected sync')}}});
+  for(const f of ['entry','app','calendar-onboarding','scheduler','calendar-sync']){
+    vm.runInContext(fs.readFileSync('dist/'+f+'.js','utf8'),tab);
+  }
+  return tab;
+}
+const demo=reloadCalendar();
+vm.runInContext(`
+if(!calendarDemo||schoolSetup.calendarConfigured||scSlots.length||calendarOnboardingState().classes.length)throw Error('Demo must start blank');
+schoolSetup.calendarConfigured=true;scSlots.push({id:'example'});db[0].status='Scheduled';scSave();
+switchCalendarDemo(true);
+`,demo);
+vm.runInContext("if(scSlots.length||schoolSetup.calendarConfigured)throw Error('Demo restart failed');switchCalendarDemo(false)",reloadCalendar());
+if(cache.has('suhi-calendar-demo')||cache.get('suhi-scheduler-manual-v2')!==originalCalendar||cache.get('suhi-demo')!==originalRoster)throw Error('Saved calendar or roster changed');

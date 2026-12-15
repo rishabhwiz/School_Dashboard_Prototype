@@ -1,5 +1,6 @@
 // The Notion token stays on the server.
 (() => {
+  if(calendarDemo)return;
   const cloud=location.origin==='https://rishabhwiz.github.io';
   const endpoint=cloud?'https://4suhi-calendar-api.rishabh-saxena.workers.dev/api/calendar':'/api/calendar';
   let password='', remote=[];

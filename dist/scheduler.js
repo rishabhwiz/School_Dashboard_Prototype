@@ -5,7 +5,7 @@ const scTime=n=>`${String(Math.floor(n/60)).padStart(2,'0')}:${String(n%60).padS
 const scDiff=(a,b)=>Math.round((new Date(a)-new Date(b))/DAY);
 const scId=()=>`slot-${Date.now()}-${Math.random().toString(36).slice(2,8)}`;
 const scDefaults={yearStart:'2026-04-01',yearEnd:'2027-03-31',working:[1,2,3,4,5],start:'09:00',end:'15:30',breaks:[{start:'10:30',end:'10:45'},{start:'12:30',end:'13:00'}],avoid:[{start:'09:00',end:'09:20'}],holidays:[],kiosks:[{id:'K01',name:'Kiosk 01',location:'Wellness room',sync:'2026-11-30T09:41:00+05:30'},{id:'K02',name:'Kiosk 02',location:'Activity room',sync:'2026-11-27T15:30:00+05:30'}],batch:5,mode:'Manual',language:'English',gap:30};
-let scSaved;try{scSaved=JSON.parse(sessionStorage.getItem('suhi-scheduler-manual-v2')||'null')}catch{}
+let scSaved;try{scSaved=JSON.parse(sessionStorage.getItem(calendarKey('suhi-scheduler-manual-v2'))||'null')}catch{}
 let schoolSetup=scSaved?.setup||JSON.parse(JSON.stringify(scDefaults));let scSlots=scSaved?.slots||[],scEvents=scSaved?.events||[];
 let scAudit=scSaved?.audit||[],scReceipts=scSaved?.receipts||[],scDeferred=scSaved?.deferred||[];
 schoolSetup.mode='Manual';
@@ -16,7 +16,8 @@ const sc={tab:state.calendarTab||'calendar',view:'Week',anchor:TODAY,kiosk:'',sc
 catalogue.forEach((c,i)=>c.minutes=[8,10,8,6,10,8][i]);
 function scInit(){for(const s of db)if(s.done===0&&s.registered&&s.consented&&s.status==='Not yet eligible')s.status='Due';if(!scSaved)scSave()}
 function scHistory(action,reason=''){return {action,reason,actor:'Priya Sharma',at:new Date().toISOString()}}
-function scSave(){sessionStorage.setItem('suhi-scheduler-manual-v2',JSON.stringify({setup:schoolSetup,slots:scSlots,events:scEvents,audit:scAudit,receipts:scReceipts,deferred:scDeferred}));persist();window.queueCalendarSync?.()}
+function scStoreCalendar(){sessionStorage.setItem(calendarKey('suhi-scheduler-manual-v2'),JSON.stringify({setup:schoolSetup,slots:scSlots,events:scEvents,audit:scAudit,receipts:scReceipts,deferred:scDeferred}))}
+function scSave(){scStoreCalendar();persist();if(!calendarDemo)window.queueCalendarSync?.()}
 function scStudent(id){return db.find(s=>s.id===id)}
 function scRows(slot){return slot.studentIds.map(scStudent).filter(Boolean)}
 function scSections(slot){return [...new Set(scRows(slot).map(s=>`${s.grade}${s.section}`))].join(', ')}
