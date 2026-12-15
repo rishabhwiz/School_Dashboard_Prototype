@@ -23,6 +23,8 @@ jobs:
           node --check dist/entry.js
           node --check dist/app.js
           node --check dist/scheduler.js
+          node --check dist/calendar-sync.js
+          node tests/calendar-worker.mjs
           node tests/check.cjs
           node tests/entry.cjs
           node tests/ftue.cjs

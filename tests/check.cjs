@@ -24,9 +24,11 @@ runAction('section-drill',{dataset:{grade:'6',section:'A',metric:'screened'}});
 check(state.page==='students'&&state.stage==='Screened','Class bar navigates to screened students');
 check(listData().every(s=>String(s.grade)==='6'&&s.gender==='Female'&&s.section==='A'&&s.done>=1),'Class drilldown preserves gender and stage');
 runAction('reset-filters',{});check(state.genders.length===0,'Reset clears gender');
+check(!latestSession()&&calendarPreview().includes('Set up calendar'),'Calendar starts empty');
+scSlots.push({id:'test',status:'Published',date:'2026-11-27',start:'09:00',end:'10:00',screening:1,kiosk:'K01',studentIds:db.filter(s=>s.status==='Awaiting kiosk data').slice(0,3).map(s=>s.id),results:{}});
 const testLastSlot=latestSession(),summary=sessionSummary(testLastSlot);check(testLastSlot&&summary.rows.length>0,'Latest elapsed session exists');
 check(Object.values(summary.counts).reduce((a,b)=>a+b,0)===summary.rows.length,'Session status totals reconcile');
-check(lastSessionCard().includes('data-nav="sessions"'),'Session card opens session progress');
+check(lastSessionCard().includes('data-nav="progress"'),'Session card opens session progress');
 check(sessionProgressPage().includes('Awaiting data'),'Pending kiosk results remain explicit');
 check(licences().includes('Guest licences'),'Guest allocation shown');
 for(const page of ['sessions','staff','users']){state.page=page;render();}
