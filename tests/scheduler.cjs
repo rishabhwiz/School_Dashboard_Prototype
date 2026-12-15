@@ -12,6 +12,12 @@ globalThis.cloudCalendarRows=()=>[{date:'2026-12-15',category:'Published',title:
 const week=scCalendarPage();
 check(week.includes('15 Dec 2026 – 21 Dec 2026')&&week.includes('Saved session')&&!week.includes('data-sc-date="2026-12-14"'),'Rolling week starts today and includes saved sessions');
 delete globalThis.cloudCalendarRows;
+const ready=db.find(s=>s.done===0&&s.registered&&s.consented);
+const initial=scDraftDefaults([ready]);
+check(initial.date==='2026-12-15'&&initial.start==='10:05'&&initial.end==='10:30','Future start fits before break');
+Date.now=()=>Date.parse('2026-12-18T16:00:00+05:30');
+check(scDraftDefaults([ready]).date==='2026-12-21','After closing on Friday, advance to Monday');
+
 Date.now=()=>Date.parse('2026-11-30T12:00:00+05:30');
 sc.anchor=scToday();
 const original=JSON.stringify({db,scSlots,scEvents,schoolSetup});
