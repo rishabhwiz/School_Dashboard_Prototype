@@ -10,8 +10,9 @@
   if(cloud){
     window.calendarConnection=()=>admin()&&!calendarIsPreview()
       ? '<button class="btn soft" data-calendar-connect>'+ (password?'Refresh from Notion':'Connect Notion')+'</button>' : '';
-    window.cloudUpcoming=()=>admin()&&!calendarIsPreview()&&password
-      ? remote.filter(s=>s.date>=TODAY && ![...scSlots,...scEvents].some(x=>x.id===s.id)) : [];
+    window.cloudCalendarRows=()=>admin()&&!calendarIsPreview()&&password
+      ? remote.filter(s=>![...scSlots,...scEvents].some(x=>x.id===s.id)) : [];
+    window.cloudUpcoming=()=>window.cloudCalendarRows().filter(s=>s.date>=scToday());
     document.addEventListener('click',e=>{
       if(!e.target.closest('[data-calendar-connect]')||!admin()||calendarIsPreview())return;
       if(password)return loadCalendar();

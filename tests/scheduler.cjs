@@ -1,10 +1,19 @@
 const fs=require('fs'),vm=require('vm');
 const cache=new Map(),nodes=new Map();const node=()=>({innerHTML:'',value:'',style:{},classList:{add(){},remove(){}},focus(){},reportValidity(){return true},setSelectionRange(){}});
-const context={console,Date,Math,Set,Map,URLSearchParams,setTimeout:()=>{},clearTimeout(){},setInterval:()=>{},clearInterval(){},sessionStorage:{getItem:k=>cache.get(k)||null,setItem:(k,v)=>cache.set(k,v),removeItem:k=>cache.delete(k)},location:{search:'',pathname:'/'},history:{pushState(){},replaceState(){}},window:{addEventListener(){},scrollTo(){}},document:{activeElement:node(),body:node(),querySelector(sel){if(!nodes.has(sel))nodes.set(sel,node());return nodes.get(sel)},querySelectorAll(){return []},addEventListener(){}}};
+let now=Date.parse('2026-12-15T10:00:00+05:30');
+class CalendarDate extends Date {static now(){return now}}
+const context={console,Date:CalendarDate,Math,Set,Map,URLSearchParams,setTimeout:()=>{},clearTimeout(){},setInterval:()=>{},clearInterval(){},sessionStorage:{getItem:k=>cache.get(k)||null,setItem:(k,v)=>cache.set(k,v),removeItem:k=>cache.delete(k)},location:{search:'',pathname:'/'},history:{pushState(){},replaceState(){}},window:{addEventListener(){},scrollTo(){}},document:{activeElement:node(),body:node(),querySelector(sel){if(!nodes.has(sel))nodes.set(sel,node());return nodes.get(sel)},querySelectorAll(){return []},addEventListener(){}}};
 vm.createContext(context);for(const f of ['entry','app','calendar-onboarding','scheduler'])vm.runInContext(fs.readFileSync(`dist/${f}.js`,'utf8'),context);
 vm.runInContext(`
 let tested=0;function check(ok,msg){tested++;if(!ok)throw Error(msg)}
 entry.verified=true;entry.complete=true;state.page='calendar';state.role='School admin';
+check(sc.anchor==='2026-12-15','Opens on the current school date');
+globalThis.cloudCalendarRows=()=>[{date:'2026-12-15',category:'Published',title:'Saved session',sections:'5A',time:'13:00'}];
+const week=scCalendarPage();
+check(week.includes('15 Dec 2026 – 21 Dec 2026')&&week.includes('Saved session')&&!week.includes('data-sc-date="2026-12-14"'),'Rolling week starts today and includes saved sessions');
+delete globalThis.cloudCalendarRows;
+Date.now=()=>Date.parse('2026-11-30T12:00:00+05:30');
+sc.anchor=scToday();
 const original=JSON.stringify({db,scSlots,scEvents,schoolSetup});
 function clean(){const o=JSON.parse(original);db=o.db;scSlots=[];scEvents=[];schoolSetup=o.schoolSetup;scReceipts=[];scDeferred=[];sc.selection.clear();}
 check(calendarOnboardingState().classes.length===0,'No demo classes in new setup');
