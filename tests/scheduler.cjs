@@ -19,6 +19,9 @@ function clean(){const o=JSON.parse(original);db=o.db;scSlots=[];scEvents=[];sch
 check(calendarOnboardingState().classes.length===0,'No demo classes in new setup');
 schoolSetup.calendarConfigured=true;
 schoolSetup.classes=[{name:'Grade 5',sections:'A, b'}];
+location.origin='https://rishabhwiz.github.io';
+const savedCard=calendarPreview();
+check(savedCard.includes('data-calendar-connect')&&savedCard.includes('data-cal-demo="start"')&&savedCard.indexOf('data-calendar-connect')<savedCard.indexOf('Calendar setup saved'),'Calendar actions appear above saved setup on first render');
 const configured=scEligibleRows('Due');
 check(configured.length>0&&configured.every(s=>s.grade===5&&['A','B'].includes(s.section)),'Only configured classes and sections are eligible');
 schoolSetup.classes=[];
@@ -77,6 +80,7 @@ function reloadCalendar(){
 }
 const demo=reloadCalendar();
 vm.runInContext(`
+if(!calendarTools().includes('Reset demo')||calendarTools().includes('data-calendar-connect'))throw Error('Demo controls must keep sync paused');
 if(!calendarDemo||schoolSetup.calendarConfigured||scSlots.length||calendarOnboardingState().classes.length)throw Error('Demo must start blank');
 schoolSetup.calendarConfigured=true;scSlots.push({id:'example'});db[0].status='Scheduled';scSave();
 switchCalendarDemo(true);
