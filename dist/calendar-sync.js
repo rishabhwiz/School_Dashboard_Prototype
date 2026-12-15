@@ -31,9 +31,12 @@
         if(calendarIsPreview()||!admin())return;
         if(data){
           remote=data.sessions;
-          if(!schoolSetup.calendarConfigured && !localStorage.getItem(pending) && data.classes.length){
+          if(!localStorage.getItem(pending) && !calendarPopulatedEditing){
             const {sessions,...setup}=data;
             Object.assign(schoolSetup,setup,{calendarConfigured:true});
+            sc.selection.clear();
+            sc.planPage=1;
+            sessionStorage.removeItem('suhi-calendar-setup-manual-v2');
             calendarPopulatedDraft=null;
           }
         }

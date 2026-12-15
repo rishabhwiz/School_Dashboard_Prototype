@@ -7,6 +7,14 @@ let tested=0;function check(ok,msg){tested++;if(!ok)throw Error(msg)}
 entry.verified=true;entry.complete=true;state.page='calendar';state.role='School admin';
 const original=JSON.stringify({db,scSlots,scEvents,schoolSetup});
 function clean(){const o=JSON.parse(original);db=o.db;scSlots=[];scEvents=[];schoolSetup=o.schoolSetup;scReceipts=[];scDeferred=[];sc.selection.clear();}
+check(calendarOnboardingState().classes.length===0,'No demo classes in new setup');
+schoolSetup.calendarConfigured=true;
+schoolSetup.classes=[{name:'Grade 5',sections:'A, b'}];
+const configured=scEligibleRows('Due');
+check(configured.length>0&&configured.every(s=>s.grade===5&&['A','B'].includes(s.section)),'Only configured classes and sections are eligible');
+schoolSetup.classes=[];
+check(!scEligibleRows('Due').length,'Empty class list cannot expose other grades');
+clean();
 function fixture(ids,date='2026-12-01'){return {id:scId(),date,start:'09:20',end:'10:30',kiosk:'K01',location:'Wellness room',screening:scStudent(ids[0]).done+1,studentIds:ids,backup:'',batch:5,status:'Draft',level:'Named children',reason:'School approved planning exception.',history:[],exceptions:[],results:{}}}
 clean();const child=db.find(s=>s.status==='Due'&&s.done===1),s=fixture([child.id]);
 check(!scRules(s).hard.length,'Valid eligible slot');
