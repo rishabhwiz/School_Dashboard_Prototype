@@ -2,7 +2,7 @@ const fs=require('fs'),vm=require('vm');
 const cache=new Map(),nodes=new Map();const node=()=>({innerHTML:'',value:'',style:{},classList:{add(){},remove(){}},focus(){},reportValidity(){return true},setSelectionRange(){}});
 let now=Date.parse('2026-12-15T10:00:00+05:30');
 class CalendarDate extends Date {static now(){return now}}
-const context={console,Date:CalendarDate,Math,Set,Map,URLSearchParams,setTimeout:()=>{},clearTimeout(){},setInterval:()=>{},clearInterval(){},sessionStorage:{getItem:k=>cache.get(k)||null,setItem:(k,v)=>cache.set(k,v),removeItem:k=>cache.delete(k)},location:{search:'',pathname:'/'},history:{pushState(){},replaceState(){}},window:{addEventListener(){},scrollTo(){}},document:{activeElement:node(),body:node(),querySelector(sel){if(!nodes.has(sel))nodes.set(sel,node());return nodes.get(sel)},querySelectorAll(){return []},addEventListener(){}}};
+const context={console,Date:CalendarDate,Math,Set,Map,URLSearchParams,setTimeout:()=>{},clearTimeout(){},setInterval:()=>{},clearInterval(){},sessionStorage:{getItem:k=>cache.get(k)||null,setItem:(k,v)=>cache.set(k,v),removeItem:k=>cache.delete(k)},location:{origin:'https://rishabhwiz.github.io',search:'',pathname:'/'},history:{pushState(){},replaceState(){}},window:{addEventListener(){},scrollTo(){}},document:{activeElement:node(),body:node(),querySelector(sel){if(!nodes.has(sel))nodes.set(sel,node());return nodes.get(sel)},querySelectorAll(){return []},addEventListener(){}}};
 vm.createContext(context);for(const f of ['entry','app','calendar-onboarding','scheduler'])vm.runInContext(fs.readFileSync(`dist/${f}.js`,'utf8'),context);
 vm.runInContext(`
 let tested=0;function check(ok,msg){tested++;if(!ok)throw Error(msg)}
@@ -25,7 +25,7 @@ function clean(){const o=JSON.parse(original);db=o.db;scSlots=[];scEvents=[];sch
 check(calendarOnboardingState().classes.length===0,'No demo classes in new setup');
 schoolSetup.calendarConfigured=true;
 schoolSetup.classes=[{name:'Grade 5',sections:'A, b'}];
-location.origin='https://rishabhwiz.github.io';
+
 const savedCard=calendarPreview();
 check(savedCard.includes('data-calendar-connect')&&savedCard.includes('data-cal-demo="start"')&&savedCard.indexOf('data-calendar-connect')<savedCard.indexOf('Calendar setup saved'),'Calendar actions appear above saved setup on first render');
 const configured=scEligibleRows('Due');
@@ -69,6 +69,17 @@ clean();const moveKids=db.filter(x=>x.status==='Due'&&x.done===1).slice(0,2);con
 clean();const reminderChild=db.find(x=>!x.consented&&!x.reminded);const reminderSection=db.find(x=>x.grade===reminderChild.grade&&x.section===reminderChild.section&&x.registered);const reminderSlot=fixture([reminderSection.id]);const reminders=scConsentReminders([reminderSlot]);check(reminders.sent>0,'Publication can simulate consent reminders for affected sections');const repeat=scConsentReminders([reminderSlot]);check(repeat.sent===0&&repeat.skipped>0,'Shared cooldown prevents repeat reminder sends');
 clean();const dupChild=db.find(x=>x.status==='Due');check(scRules(fixture([dupChild.id,dupChild.id])).hard.some(x=>x.includes('twice')),'Duplicate roster ID blocked');
 
+clean();
+const sample=['SUHI ID,Student Full Name,Class,Section,Parent Consent,Status,Admission Number',...Array.from({length:7},(_,i)=>[i+1,'Example '+i,5,'A',i===6?'PENDING':'APPROVED','REGISTERED',i].join(','))];
+scRoster=scParseRoster(sample.join('\\n'));
+schoolSetup.calendarConfigured=true;
+const eligible=scEligibleRows('Due');
+check(eligible.length===6,'CSV roster excludes unapproved consent and sample students');
+scSlots=[{...fixture(eligible.map(x=>x.id),scToday()),batch:5,status:'Published'}];
+check((scDayPage().match(/data-roster-student/g)||[]).length===5,'First batch has five clickable names');
+sc.batches[scSlots[0].id]=1;
+check((scDayPage().match(/data-roster-student/g)||[]).length===1,'Remaining student appears in final batch');
+scRoster=null;clean();
 console.log('PASS: '+tested+' scheduler assertions covering rules, capacity, draft/publish, roles, setup, suggestions, backups, sync reconciliation and all six views.');
 `,context);
 
@@ -76,6 +87,7 @@ console.log('PASS: '+tested+' scheduler assertions covering rules, capacity, dra
 context.location.replace=()=>{};
 vm.runInContext("state.role='School admin'; schoolSetup.calendarConfigured=true; schoolSetup.academicYear='Original'; switchCalendarDemo(true)",context);
 const originalCalendar=cache.get('suhi-scheduler-manual-v2');
+context.location.origin='http://localhost:4173';
 const originalRoster=cache.get('suhi-demo');
 function reloadCalendar(){
   const tab=vm.createContext({...context,window:{...context.window,queueCalendarSync(){throw Error('Unexpected sync')}}});

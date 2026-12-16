@@ -10,7 +10,18 @@ const names = p => p.multi_select.map(x=>x.name);
 const local = t => new Date(Date.parse(t)+330*60000).toISOString().slice(0,16);
 function requireValid(ok){ if(!ok) throw new Error('invalid') }
 
-async function calendar(env,input){
+// A signed browser session keeps the calendar password out of browser storage.
+async function sessionSignature(env,nonce){
+  const bytes=new TextEncoder();
+  const key=await crypto.subtle.importKey('raw',bytes.encode(env.NOTION_TOKEN+'|'+env.CALENDAR_PASSWORD),{name:'HMAC',hash:'SHA-256'},false,['sign']);
+  const signature=await crypto.subtle.sign('HMAC',key,bytes.encode('calendar:'+nonce));
+  return btoa(String.fromCharCode(...new Uint8Array(signature)));
+}
+async function issueSession(env){
+  const nonce=crypto.randomUUID();
+  return nonce+'.'+await sessionSignature(env,nonce);
+}
+async function calendar(env,input,reset=false){
   async function api(path,body,method='POST'){
     const r=await fetch('https://api.notion.com/v1/'+path,{
       method,headers:{Authorization:'Bearer '+env.NOTION_TOKEN,'Notion-Version':'2026-03-11','Content-Type':'application/json'},
@@ -29,6 +40,15 @@ async function calendar(env,input){
     return out;
   }
   const [years,classes,sessions]=await Promise.all(sources.map(read));
+  if(reset){
+    // Archive dependent rows first. Limit each request to stay within Worker limits.
+    const records=[...sessions,...classes,...years];
+    for(const row of records.slice(0,20)){
+      await new Promise(resolve=>setTimeout(resolve,380));
+      await api('pages/'+row.id,{in_trash:true},'PATCH');
+    }
+    return {remaining:Math.max(0,records.length-20)};
+  }
   if(!input){
     const year=years.filter(r=>r.properties['School Start'].date && r.properties['School End'].date)
       .sort((a,b)=>b.properties['School Start'].date.start.localeCompare(a.properties['School Start'].date.start))[0];
@@ -63,7 +83,7 @@ async function calendar(env,input){
     if(old){
       for(const [key,v] of Object.entries(props)){
         const p=old.properties[key],kind=p.type;
-        const normalize=x=>JSON.stringify(x.map(x=>x.id||x.name).sort());
+        const normalize=x=>JSON.stringify(x.map(x=>kind==='relation'?x.id:x.name).sort());
         const same=kind==='title'||kind==='rich_text'?string(p)===v[kind][0].text.content:
           kind==='relation'||kind==='multi_select'?normalize(p[kind])===normalize(v[kind]):
           kind==='date'?['start','end'].every(k=>p.date?.[k]===v.date[k]||(!p.date?.[k]&&!v.date[k])||Date.parse(p.date?.[k])===Date.parse(v.date[k])):
@@ -95,12 +115,28 @@ export default {
     const headers={'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Headers':'Authorization, Content-Type',
       'Access-Control-Allow-Methods':'GET, POST, OPTIONS','Cache-Control':'no-store'};
     const reply=(status,data)=>new Response(data===undefined?null:JSON.stringify(data),{status,headers});
-    if(new URL(req.url).pathname!=='/api/calendar')return reply(404);
+    const path=new URL(req.url).pathname;
+    if(!['/api/calendar','/api/calendar/login','/api/calendar/reset'].includes(path))return reply(404);
     if(req.headers.get('Origin')!==origin)return reply(403);
     if(req.method==='OPTIONS')return reply(204);
     if(!env.NOTION_TOKEN||!env.CALENDAR_PASSWORD||env.CALENDAR_PASSWORD.length<20)return reply(503);
-    if(req.headers.get('Authorization')!=='Bearer '+env.CALENDAR_PASSWORD)return reply(401);
+    const auth=req.headers.get('Authorization')||'';
+    const direct=auth==='Bearer '+env.CALENDAR_PASSWORD;
     try{
+      if(path!=='/api/calendar'){
+        if(req.method!=='POST')return reply(405);
+        if(!direct)return reply(401);
+        if(path.endsWith('/reset')){
+          if((await req.json()).confirm!=='reset-all-calendar-records')return reply(400);
+          const result=await calendar(env,null,true);
+          if(result.remaining)return reply(202,result);
+        }else await calendar(env,null);
+        return reply(200,{session:await issueSession(env)});
+      }
+      if(!direct){
+        const nonce=auth.match(/^Session ([a-f0-9-]{36})\./)?.[1];
+        if(!nonce||auth!=='Session '+nonce+'.'+await sessionSignature(env,nonce))return reply(401);
+      }
       if(req.method==='GET')return reply(200,await calendar(env,null));
       if(req.method!=='POST')return reply(405);
       const raw=await req.text();

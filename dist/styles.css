@@ -243,3 +243,11 @@ button.metric-card:hover{transform:translateY(-2px);box-shadow:0 5px 16px #161c4
 .calendar-demo-bar p{margin:3px 0 0;font-size:13px}
 .calendar-demo-bar .row-actions,.calendar-panel .row-actions{display:flex;flex-wrap:wrap;gap:8px}
 .calendar-panel .row-actions:not(:empty){margin-top:12px}
+
+.sc-roster-tools,.sc-person{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:14px 0;border-bottom:1px solid #ece9f6}
+.sc-roster-tools{margin-bottom:16px;color:var(--muted);font-size:13px}
+.sc-roster-tools label{cursor:pointer}
+.sc-person>span:first-of-type{flex:1}
+.sc-roster-results{max-height:52vh;overflow:auto}
+.sc-roster-results small{display:block;color:var(--muted);margin-top:4px}
+.sc-roster-results .detail-pair>span{text-align:right;max-width:48%}

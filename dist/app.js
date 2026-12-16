@@ -8,19 +8,19 @@ const first=['Aarav','Ananya','Vihaan','Diya','Arjun','Ishita','Reyansh','Saanvi
 const sizes=[100,140,190,160,130,96,144];let db=[],id=0;
 for(let done=0;done<7;done++)for(let j=0;j<sizes[done];j++){let mod=j%10;let status=done===6?'Completed programme':mod<3?'Due':mod===3?'Overdue':mod<6?'Scheduled':mod===6?'Incomplete':mod===7?'Awaiting kiosk data':mod===8?'To re-allot':'Not yet eligible';let gap=status==='Overdue'?66+j%20:status==='Not yet eligible'?12:40+j%10;db.push({id:++id,name:first[id%20]+' '+last[Math.floor(id/20)%17],grade:3+Math.floor((id-1)/30)%10,section:['A','B','C'][Math.floor(id/5)%3],done,status,days:status==='Overdue'?gap-30:8+j%20,prev:ago(gap),registered:ago(gap+done*32+5),consented:ago(gap+done*32+8),enrolled:ago(gap+done*32+15),reminded:null});}
 for(let j=0;j<240;j++){db.push({id:++id,name:first[id%20]+' '+last[Math.floor(id/20)%17],grade:3+Math.floor((id-1)/30)%10,section:['A','B','C'][Math.floor(id/5)%3],done:-1,status:j<120?'Awaiting registration':'Awaiting consent',days:9+j%15,enrolled:ago(40+j%20),consented:j<120?ago(12+j%20):null,registered:null,reminded:j%5===0?ago(1):null});}
+const hostedCalendar=location.origin==='https://rishabhwiz.github.io';
 const calendarDemo = sessionStorage.getItem('suhi-calendar-demo') === 'on';
 const calendarKey = key => calendarDemo ? 'demo:'+key : key;
 function calendarTools(){
   if(!admin())return '';
-  const notion=calendarDemo
-    ? '<button class="btn soft" data-cal-demo="exit">Exit demo to connect Notion</button>'
-    : globalThis.calendarConnection?.() || (location.origin==='https://rishabhwiz.github.io'
-      ? '<button class="btn soft" data-calendar-connect>Connect Notion</button>'
-      : '<a class="btn soft" href="https://rishabhwiz.github.io/School_Dashboard_Prototype/" target="_blank" rel="noopener">Connect Notion on live site ↗</a>');
+  const notion=hostedCalendar
+    ? '<button class="btn soft" data-calendar-connect>'+(sessionStorage.getItem('suhi-calendar-session')?'Refresh from Notion':'Connect Notion')+'</button>'
+    : '<a class="btn soft" href="https://rishabhwiz.github.io/School_Dashboard_Prototype/" target="_blank" rel="noopener">Connect Notion on live site</a>';
   return `<div class="calendar-tools">${notion}<button class="btn secondary" data-cal-demo="start">${icon('refresh')} ${calendarDemo?'Reset demo':'Reset for demo'}</button></div>`;
 }
 function calendarDemoBanner(){
-  return calendarDemo ? '<div class="calendar-demo-bar"><div><strong>Calendar demo</strong><p>Sample students · Notion sync paused</p></div><div class="row-actions"><button class="btn soft" data-cal-demo="start">Start over</button><button class="btn secondary" data-cal-demo="exit">Exit demo</button></div></div>' : '';
+  if(hostedCalendar && calendarDemo)return '<div class="calendar-demo-bar"><strong>Calendar demo</strong><span data-sync-label>'+ (globalThis.calendarSyncStatus?.()||'Checking Notion…')+'</span><a class="textbtn" href="https://app.notion.com/p/4378d0a6fa2b8141802cc42c1b53cce6" target="_blank" rel="noopener">View in Notion ↗</a></div>';
+  return calendarDemo ? '<div class="calendar-demo-bar"><div><strong>Calendar demo</strong><p>Sample students · Automatic sync paused</p></div><div class="row-actions"><button class="btn soft" data-cal-demo="start">Start over</button><button class="btn secondary" data-cal-demo="exit">Exit demo</button></div></div>' : '';
 }
 function switchCalendarDemo(start){
   if(start&&!admin())return;
@@ -39,6 +39,10 @@ function switchCalendarDemo(start){
 document.addEventListener('click',event=>{
   const action=event.target.closest('[data-cal-demo]')?.dataset.calDemo;
   if(!action||calendarIsPreview()||(!admin()&&!calendarDemo))return;
+  if(hostedCalendar){
+    if(action==='start'&&admin())window.openCalendarAccess?.(true);
+    return;
+  }
   if(action==='confirm-start'||action==='confirm-exit'){
     switchCalendarDemo(action==='confirm-start');
     return;
