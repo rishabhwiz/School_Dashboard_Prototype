@@ -4,7 +4,7 @@
   const endpoint=cloud?'https://4suhi-calendar-api.rishabh-saxena.workers.dev/api/calendar':'/api/calendar';
   const sessionKey='suhi-calendar-session';
   const pending=cloud?'suhi-cloud-calendar-v1':'suhi-calendar-export-v1';
-  let session=sessionStorage.getItem(sessionKey),remote=[],busy=false,timer,warned=false;
+  let session=sessionStorage.getItem(sessionKey),remote=[],revision=0,busy=false,timer,warned=false;
   let resetting=cloud && !!localStorage.getItem('suhi-reset-active');
   const headers=()=>cloud?{Authorization:'Session '+session}:{};
   if(!cloud && (calendarDemo||!['localhost','127.0.0.1'].includes(location.hostname)||location.port!=='4173'))return;
@@ -13,23 +13,61 @@
     window.cloudCalendarRows=()=>admin()&&!calendarIsPreview()&&session
       ? remote.filter(s=>![...scSlots,...scEvents].some(x=>x.id===s.id)) : [];
     window.cloudUpcoming=()=>window.cloudCalendarRows().filter(s=>s.date>=scToday());
-    async function refresh(){
+    let refreshing=false;
+    function editingSetup(){
+      const draft=calendarPopulatedDraft;
+      return calendarPopulatedEditing||!!(draft&&!draft.complete&&(draft.year||draft.start||draft.end||draft.classes?.length));
+    }
+    async function refresh(manual=false){
       if(!session||resetting||!admin()||calendarIsPreview())return;
+      if(refreshing)return manual&&toast('Already refreshing from Notion…');
+      if(manual&&(busy||localStorage.getItem(pending))){
+        if(!busy)schedule(0);
+        return toast('Local changes are still syncing. Refresh again after they save.');
+      }
+      if(manual&&editingSetup())return toast('Finish or cancel calendar setup before refreshing.');
+      const button=document.querySelector('[data-calendar-connect]');
+      if(button){button.disabled=true;button.textContent='Refreshing…'}
+      refreshing=true;
+      const originalSession=session,originalRevision=revision;
       try{
-        const response=await fetch(endpoint,{headers:headers()});
+        const response=await fetch(endpoint,{headers:headers(),cache:'no-store'});
+        if(resetting||session!==originalSession)return;
         if(response.status===401){session=null;sessionStorage.removeItem(sessionKey);render();return toast('Reconnect Notion to resume sync.')}
         if(!response.ok)throw Error();
         const data=await response.json();
-        if(resetting||calendarIsPreview()||!admin())return;
+        if(resetting||session!==originalSession||calendarIsPreview()||!admin())return;
+        if(revision!==originalRevision||localStorage.getItem(pending)||editingSetup()||document.querySelector('#overlay')?.firstElementChild){
+          if(manual)toast('Refresh paused to protect local changes. Try again after saving.');
+          return;
+        }
         remote=data?.sessions||[];
-        if(data&&!schoolSetup.calendarConfigured&&!localStorage.getItem(pending)&&!calendarPopulatedEditing&&!calendarPopulatedDraft){
+        if(data&&(manual||!schoolSetup.calendarConfigured)){
           const {sessions,...setup}=data;
+          const classesChanged=JSON.stringify(schoolSetup.classes)!==JSON.stringify(setup.classes);
           Object.assign(schoolSetup,setup,{calendarConfigured:true});
+          calendarPopulatedDraft=null;
+          sessionStorage.removeItem(calendarKey('suhi-calendar-setup-manual-v2'));
+          if(manual){
+            const local=new Map([...scSlots,...scEvents].map(row=>[row.id,row]));
+            for(const row of sessions){
+              const item=local.get(row.id);
+              if(!item)continue;
+              const [start,end]=row.time.split(' – ');
+              Object.assign(item,{date:row.date,start,end,status:row.category});
+              if(!item.studentIds)item.title=row.title;
+            }
+          }
+          if(classesChanged&&calendarDemo&&!scRoster){assignDemoSections();persist()}
           scStoreCalendar();
         }
-        if(!document.querySelector('#overlay')?.firstElementChild&&!document.querySelector('#calendar-setup-form'))render();
-        if(localStorage.getItem(pending))schedule(100);
+        render();
+        if(manual)toast(data?'Calendar refreshed from Notion.':'No calendar found in Notion. Local data kept.');
       }catch{toast('Notion unavailable. Your local calendar is still here.')}
+      finally{
+        refreshing=false;
+        if(button){button.disabled=false;button.textContent='Refresh from Notion'}
+      }
     }
     window.openCalendarAccess=reset=>{
       if(!admin()||calendarIsPreview())return;
@@ -89,7 +127,7 @@
     document.addEventListener('click',e=>{
       if(!e.target.closest('[data-calendar-connect]'))return;
       if(resetting)return window.openCalendarAccess(true);
-      if(session)return refresh();
+      if(session)return refresh(true);
       window.openCalendarAccess(false);
     });
     window.addEventListener('storage',e=>{
@@ -149,7 +187,7 @@
   }
   window.queueCalendarSync = () => {
     if(resetting || calendarIsPreview() || !admin() || !schoolSetup.calendarConfigured) return;
-    try { localStorage.setItem(pending,snapshot()); showStatus();schedule(600); if(cloud&&!session)setTimeout(()=>toast("Saved locally. Connect Notion on Overview to sync."),800); }
+    try { revision++;localStorage.setItem(pending,snapshot()); showStatus();schedule(600); if(cloud&&!session)setTimeout(()=>toast("Saved locally. Connect Notion on Overview to sync."),800); }
     catch { toast('Calendar saved locally. Unable to queue Notion sync.'); }
   };
   window.addEventListener('pageshow',showStatus);

@@ -115,7 +115,7 @@ function scParseRoster(text){
 }
 function scRosterTools(){
   if(!admin()||calendarIsPreview())return '';
-  if(calendarDemo&&!scRoster)return `<div class="sc-roster-tools">${demoNamePicker()}<span>${db.length} students · ${sessionStorage.getItem(demoNameKey)?'CSV names':'Sample names'} · Simulated registration and consent · Batches of 5</span></div>`;
+  if(calendarDemo&&!scRoster)return '';
   return `<div class="sc-roster-tools"><label class="btn soft">${icon('upload')}${scRoster?'Replace CSV':'Load students.csv'}<input hidden type="file" accept=".csv,text/csv" data-school-roster></label>
     ${scRoster?`<button class="textbtn" data-roster-list>View ${scRoster.length} students</button><span>${scPlanningRows().length} eligible in configured classes · Batches of 5</span>`:'<span>Use your own roster for planning. Student details stay in this tab.</span>'}</div>`;
 }
