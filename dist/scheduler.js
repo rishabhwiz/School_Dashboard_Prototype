@@ -23,14 +23,47 @@ function scStoreCalendar(){sessionStorage.setItem(calendarKey('suhi-scheduler-ma
 function scSave(){scStoreCalendar();persist();if(!calendarDemo||hostedCalendar)window.queueCalendarSync?.()}
 let scRoster=scSaved?.roster||null;
 // Only aggregate class sizes from the export ship with the public demo.
+const demoNameKey='suhi-private-demo-names-v1';
+function uniqueDemoStudents(students){
+  const booked=new Set(scSlots.flatMap(slot=>slot.studentIds));
+  const byName=new Map();
+  for(const student of students){
+    const key=student.name.trim().replace(/\s+/g,' ').toLowerCase();
+    const previous=byName.get(key);
+    // Keep both IDs if separate bookings already reference both students.
+    if(!previous||booked.has(student.id))byName.set(key,student);
+  }
+  const keep=new Set(byName.values());
+  return students.filter(student=>keep.has(student)||booked.has(student.id));
+}
+function loadDemoNames(text){
+  const [headers,...rows]=parseCSV(text);
+  const column=headers?.indexOf('Student Full Name');
+  if(!(column>=0)||!rows.length||rows.some(row=>!row[column]))throw Error('Choose students.csv with a Student Full Name for every row.');
+  const names=rows.map(row=>row[column]);
+  const base=demoStudents();
+  if(names.length!==base.length||db.some(s=>!s.demoStudent))throw Error('Select the matching '+base.length+'-student roster for this demo.');
+  const existing=new Map(db.map(s=>[s.id,s]));
+  const roster=uniqueDemoStudents(base.map((s,i)=>({...(existing.get(s.id)||s),name:names[i]})));
+  sessionStorage.setItem(demoNameKey,JSON.stringify(names));
+  const changed=roster.length!==db.length||roster.some(s=>!existing.has(s.id));
+  db=roster;
+  if(changed)assignDemoSections();
+  persist();
+}
+function demoNamePicker(){
+  if(!calendarDemo||!admin())return '';
+  return `<label class="btn soft" style="cursor:pointer">${icon('upload')}${sessionStorage.getItem(demoNameKey)?'Change CSV names':'Use names from students.csv'}<input hidden type="file" accept=".csv,text/csv" data-school-roster></label>`;
+}
 function demoStudents(rows){
   const sizes='2C:2 3A:5 3C:1 3D:2 3G:1 3I:1 3J:1 4A:5 4B:1 4C:3 4E:1 5A:3 5B:2 5C:1 5D:2 5G:1 6A:1 6B:2 6C:5 6D:5 6G:1 7A:6 7B:4 7C:7 7D:4 7K:1 8A:7 8B:1 8C:3 8D:4 9A:19 9C:2 9J:1 10A:7 10D:1 11A:27 11B:19 11C:9 11D:13 11E:19 12A:10 12B:1';
   const source=rows||sizes.split(' ').flatMap(pair=>{
     const [label,count]=pair.split(':');
     return Array.from({length:+count},()=>({grade:parseInt(label),section:label.slice(-1)}));
   });
+  const privateNames=JSON.parse(sessionStorage.getItem(demoNameKey)||'[]');
   return source.map(({name,grade,section,gender},i)=>({
-    demoStudent:true,id:10001+i,name:name||first[i%first.length]+' '+last[Math.floor(i/first.length)%last.length],
+    demoStudent:true,id:10001+i,name:privateNames[i]||name||first[i%first.length]+' '+last[Math.floor(i/first.length)%last.length],
     grade,section,gender:gender|| (i%2?'Female':'Male'),primaryContact:'00000'+String(10001+i),
     admissionNumber:'DEMO-'+(10001+i),done:0,status:'Due',days:0,enrolled:ago(3),consented:ago(2),registered:ago(1),prev:null
   }));
@@ -55,7 +88,10 @@ function assignDemoSections(){
 if(calendarDemo&&!scRoster){
   sc.level='Named children';
   if(!db.some(s=>s.demoStudent)&&!scSlots.length){
-    db=demoStudents();assignDemoSections();persist();
+    db=uniqueDemoStudents(demoStudents());assignDemoSections();persist();
+  }else if(sessionStorage.getItem(demoNameKey)&&db.every(s=>s.demoStudent)){
+    const roster=uniqueDemoStudents(db);
+    if(roster.length!==db.length){db=roster;assignDemoSections();persist();}
   }
 }
 function demoSessionDetails(student){
@@ -79,8 +115,9 @@ function scParseRoster(text){
 }
 function scRosterTools(){
   if(!admin()||calendarIsPreview())return '';
+  if(calendarDemo&&!scRoster)return `<div class="sc-roster-tools">${demoNamePicker()}<span>${db.length} students · ${sessionStorage.getItem(demoNameKey)?'CSV names':'Sample names'} · Simulated registration and consent · Batches of 5</span></div>`;
   return `<div class="sc-roster-tools"><label class="btn soft">${icon('upload')}${scRoster?'Replace CSV':'Load students.csv'}<input hidden type="file" accept=".csv,text/csv" data-school-roster></label>
-    ${calendarDemo&&!scRoster?`<span>${db.length} demo students · Simulated consent and registration · Batches of 5</span>${schoolSetup.calendarConfigured?'<button class="textbtn" type="button" data-nav="students">View students</button>':''}`:scRoster?`<button class="textbtn" data-roster-list>View ${scRoster.length} students</button><span>${scPlanningRows().length} eligible in configured classes · Batches of 5</span>`:'<span>Use your own roster for planning. Student details stay in this tab.</span>'}</div>`;
+    ${scRoster?`<button class="textbtn" data-roster-list>View ${scRoster.length} students</button><span>${scPlanningRows().length} eligible in configured classes · Batches of 5</span>`:'<span>Use your own roster for planning. Student details stay in this tab.</span>'}</div>`;
 }
 function scNameButton(s){
   return `<button type="button" class="textbtn" data-roster-student="${s.id}">${esc(s.name)}</button>`;
@@ -100,15 +137,15 @@ document.addEventListener('change',async e=>{
   const file=e.target.files[0];
   if(!file)return;
   try{
-    if((calendarDemo&&scSlots.length)||scSlots.some(slot=>slot.studentIds.some(id=>id<0)))throw Error('Existing sessions use this roster. Reset the demo before replacing it.');
-    const rows=scParseRoster(await file.text());
+    const text=await file.text();
     if(!admin()||calendarIsPreview())return;
     if(calendarDemo){
-      if(!schoolSetup.calendarConfigured){calendarSetupCapture();calendarSetupPersist()}
-      scRoster=null;db=demoStudents(rows);assignDemoSections();persist();scStoreCalendar();render();
-      toast(rows.length+' demo students loaded with simulated eligibility and contact numbers.');
-      return;
+      if(e.target.closest('.calendar-onboarding'))calendarSetupCapture();
+      loadDemoNames(text);
+      render();toast(db.length+' student names loaded for this tab.');return;
     }
+    if(scSlots.some(slot=>slot.studentIds.some(id=>id<0)))throw Error('Existing sessions use this roster. Reset the demo before replacing it.');
+    const rows=scParseRoster(text);
     scRoster=rows;
     sc.selection.clear();sc.planPage=1;sc.level='Named children';sc.search='';sc.stage='Due';sc.screening='';
     if(!schoolSetup.calendarConfigured){

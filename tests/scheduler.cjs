@@ -102,7 +102,7 @@ if(!calendarTools().includes('Reset demo')||calendarTools().includes('data-calen
 if(!calendarDemo||schoolSetup.calendarConfigured||scSlots.length||calendarOnboardingState().classes.length)throw Error('Demo must start blank');
 entry.verified=true;entry.complete=true;
 calendarSetupCommit({year:'2026',start:'2026-04-01',end:'2027-03-31',classes:[{name:'Grade 1',sections:'A, B'},{name:'12',sections:'Z'}]});
-if(db.length!==211||studentTableRows().length!==211||!overview().includes('View all students'))throw Error('Demo dashboard roster missing');
+if(db.length!==211||studentTableRows().length!==211||overview().includes('View all students'))throw Error('Unexpected demo roster visibility');
 for(const group of ['1A','1B','12Z'])if(scEligibleRows().filter(s=>String(s.grade)+s.section===group).length<5)throw Error('Missing demo batch');
 const group=scEligibleRows().filter(s=>s.section==='Z').slice(0,5);
 const slot={...scDraftDefaults(group),id:'demo-test',studentIds:group.map(s=>s.id),screening:1,status:'Draft',batch:5,backup:'',history:[],exceptions:[],results:{},reason:''};
@@ -110,10 +110,18 @@ scSlots.push(slot);
 if(scPublish([slot.id]).length||!demoSessionDetails(group[0]).includes('Batch 1'))throw Error('Demo publish failed');
 studentDetail(group[0].id);
 if(!document.querySelector('#overlay').innerHTML.includes('View session'))throw Error('Missing session link');
-scSlotDetail(slot.id);
+const names=db.map(s=>'Student '+s.id);
+names[0]=' student  '+group[0].id;
+const csv=['Student Full Name',...names].join(String.fromCharCode(10));
+loadDemoNames(csv);
+loadDemoNames(csv);
+if(db.length!==210||!db.some(s=>s.id===group[0].id)||db.some(s=>s.id===10001))throw Error('Demo duplicate or lost booking');
+if(!calendarPreview().includes('data-event="demo-test"')||overview().includes(group[0].name))throw Error('Incorrect calendar preview');
+eventDetail(slot.id);
 if(!document.querySelector('#overlay').innerHTML.includes('data-roster-student'))throw Error('Missing student links');
 `,demo);
 vm.runInContext(`
+if(db.length!==210)throw Error('Duplicate on reload');
 if(!demoSessionDetails(scRows(scSlots[0])[0]).includes('Published'))throw Error('Student schedule lost on reload');
 switchCalendarDemo(true);
 `,reloadCalendar());
