@@ -113,7 +113,7 @@
       return {
         id:s.id, title:s.title || 'Screening '+s.screening, screening:s.screening || null,
         date:s.date, start:s.start, end:s.end, kiosk:s.kiosk || '', status:s.status,
-        classes:classes.filter(c=>grades.has(c.name.replace(/^(grade|class)\s*/i,''))).map(c=>c.name),
+        classes:classes.filter(c=>grades.has(scGrade(c.name))).map(c=>c.name),
         sections:[...new Set(students.map(x=>String(x.grade)+x.section))]
       };
     });
