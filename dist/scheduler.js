@@ -53,7 +53,7 @@ function loadDemoNames(text){
 }
 function demoNamePicker(){
   if(!calendarDemo||!admin())return '';
-  return `<label class="btn soft" style="cursor:pointer">${icon('upload')}${sessionStorage.getItem(demoNameKey)?'Change CSV names':'Use names from students.csv'}<input hidden type="file" accept=".csv,text/csv" data-school-roster></label>`;
+  return `<label class="btn soft" style="cursor:pointer">${icon('upload')}${scRoster?'Change calendar roster':'Import calendar CSV'}<input hidden type="file" accept=".csv,text/csv" data-school-roster></label>`;
 }
 function demoStudents(rows){
   const sizes='2C:2 3A:5 3C:1 3D:2 3G:1 3I:1 3J:1 4A:5 4B:1 4C:3 4E:1 5A:3 5B:2 5C:1 5D:2 5G:1 6A:1 6B:2 6C:5 6D:5 6G:1 7A:6 7B:4 7C:7 7D:4 7K:1 8A:7 8B:1 8C:3 8D:4 9A:19 9C:2 9J:1 10A:7 10D:1 11A:27 11B:19 11C:9 11D:13 11E:19 12A:10 12B:1';
@@ -98,6 +98,19 @@ function demoSessionDetails(student){
   const slots=scSlots.filter(s=>s.status!=='Cancelled'&&s.studentIds.includes(student.id));
   return slots.map(s=>`<div class="notice"><strong>S${s.screening} · ${esc(s.status)} · Batch ${Math.floor(s.studentIds.indexOf(student.id)/s.batch)+1}</strong><br>${dateLabel(s.date)} · ${s.start}–${s.end} IST<br>${esc(s.kiosk)} · ${esc(s.location)}<br><button type="button" class="textbtn" data-sc-slot="${esc(s.id)}">View session</button></div>`).join('');
 }
+function parseGroupRoster(text){
+  const [head,...rows]=parseCSV(text);
+  const fields=['Group','SUHI ID','Name','Gender','Age','Class','Section','Admission No.'];
+  if(!calendarDemo||!rows.length||fields.some(k=>!head.includes(k)))throw Error('Choose a grouped student CSV with SuHi IDs, names, classes and sections.');
+  const seen=new Set();
+  return rows.map((row,i)=>{
+    const [group,suhi,name,gender,age,grade,section,admission]=fields.map(k=>row[head.indexOf(k)]);
+    if(!group||!suhi||seen.has(suhi)||!name||!/^\d{1,2}$/.test(grade)||!/^\w{1,10}$/.test(section))throw Error('Check the group, student ID, name and class on row '+(i+2)+'.');
+    seen.add(suhi);
+    return {id:-i-1,group,suhi,name,gender,age,grade:+grade,section,admission,
+      consented:true,registered:true,done:0,days:0,status:'Due'};
+  });
+}
 function scParseRoster(text){
   const [head,...rows]=parseCSV(text);
   const fields=['SUHI ID','Student Full Name','Class','Section','Parent Consent','Status','Admission Number'];
@@ -115,21 +128,24 @@ function scParseRoster(text){
 }
 function scRosterTools(){
   if(!admin()||calendarIsPreview())return '';
-  if(calendarDemo&&!scRoster)return '';
+  if(calendarDemo)return scRoster?'<button class="textbtn" data-roster-list>View roster · '+scRoster.length+' students · Demo eligibility</button>':'';
   return `<div class="sc-roster-tools"><label class="btn soft">${icon('upload')}${scRoster?'Replace CSV':'Load students.csv'}<input hidden type="file" accept=".csv,text/csv" data-school-roster></label>
     ${scRoster?`<button class="textbtn" data-roster-list>View ${scRoster.length} students</button><span>${scPlanningRows().length} eligible in configured classes · Batches of 5</span>`:'<span>Use your own roster for planning. Student details stay in this tab.</span>'}</div>`;
 }
 function scNameButton(s){
-  return `<button type="button" class="textbtn" data-roster-student="${s.id}">${esc(s.name)}</button>`;
+  return `<button type="button" class="textbtn" data-roster-student="${s.id}">${esc(s.name)}</button>${s.group?`<small>${esc(s.group)} · ${esc(s.suhi)}</small>`: ''}`;
 }
 function scRosterReason(s){
-  if(s.consent!=='APPROVED')return 'Consent '+s.consent.toLowerCase().replaceAll('_',' ');
+  if(!s.group&&s.consent!=='APPROVED')return 'Consent '+s.consent.toLowerCase().replaceAll('_',' ');
   if(s.sourceStatus==='SCREENING_DONE')return 'Screening completed · previous screening date and number needed';
   if(!s.registered)return 'Registration required';
   if(!scConfiguredStudent(s))return 'Class or section outside setup';
   return scReserved(s.id)&&s.status==='Due'?'In draft':s.status;
 }
 document.addEventListener('change',async e=>{
+  if(calendarDemo&&e.target.id==='sc-csv-group'){
+    sc.csvGroup=e.target.value;sc.selection.clear();sc.planPage=1;render();return;
+  }
   if(calendarDemo&&e.target.id==='sc-demo-group'){
     sc.demoGroup=e.target.value;state.grades=[];state.sections=[];sc.selection.clear();sc.planPage=1;render();return;
   }
@@ -139,13 +155,16 @@ document.addEventListener('change',async e=>{
   try{
     const text=await file.text();
     if(!admin()||calendarIsPreview())return;
-    if(calendarDemo){
+    if(calendarDemo&&!parseCSV(text)[0]?.includes('Group')){
+      if(scRoster)throw Error('Choose a grouped student CSV for this calendar.');
       if(e.target.closest('.calendar-onboarding'))calendarSetupCapture();
       loadDemoNames(text);
       render();toast(db.length+' student names loaded for this tab.');return;
     }
     if(scSlots.some(slot=>slot.studentIds.some(id=>id<0)))throw Error('Existing sessions use this roster. Reset the demo before replacing it.');
-    const rows=scParseRoster(text);
+    const rows=calendarDemo?parseGroupRoster(text):scParseRoster(text);
+    sc.csvGroup='';sc.demoGroup='';
+    if(calendarDemo){state.grades=[];state.sections=[];state.genders=[]}
     scRoster=rows;
     sc.selection.clear();sc.planPage=1;sc.level='Named children';sc.search='';sc.stage='Due';sc.screening='';
     if(!schoolSetup.calendarConfigured){
@@ -156,7 +175,13 @@ document.addEventListener('change',async e=>{
         calendarSetupPersist();
       }
     }
-    scStoreCalendar();render();toast(rows.length+' students loaded. '+rows.filter(s=>s.registered).length+' eligible for a first screening.');
+    scStoreCalendar();render();
+    if(calendarDemo){
+      const count=rows.filter(scConfiguredStudent).length;
+      toast(rows.length+' students imported for demo scheduling. '+(schoolSetup.calendarConfigured?count+' match your calendar classes.':'Finish calendar setup to schedule.'));
+      return;
+    }
+    toast(rows.length+' students loaded. '+rows.filter(s=>s.registered).length+' eligible for a first screening.');
   }catch(err){toast(err.message)}
 });
 document.addEventListener('click',e=>{
@@ -165,7 +190,7 @@ document.addEventListener('click',e=>{
     const ready=scEligibleRows().filter(s=>!scReserved(s.id));
     const first=ready[0];
     if(!first)return toast('No students available for this screening.');
-    sc.selection=new Set(ready.filter(s=>s.grade===first.grade&&s.section===first.section&&s.done===first.done).slice(0,5).map(s=>s.id));
+    sc.selection=new Set(ready.filter(s=>(first.group?s.group===first.group:s.grade===first.grade&&s.section===first.section)&&s.done===first.done).slice(0,5).map(s=>s.id));
     sc.level='Named children';sc.planPage=Math.floor(scEligibleRows().indexOf(first)/30)+1;render();return;
   }
   if(e.target.closest('[data-roster-list]')&&scRoster){
@@ -177,7 +202,7 @@ document.addEventListener('click',e=>{
   const s=scStudent(+button.dataset.rosterStudent);
   if(!s)return;
   if(s.demoStudent)return studentDetail(s.id);
-  const fields=[['Class',s.grade+' · Section '+s.section],['SuHi ID',s.suhi],['Admission number',s.admission],['Parent consent',s.consent|| (s.consented?'Approved':'Pending')],['Registration status',s.sourceStatus],['Scheduling',s.suhi?scRosterReason(s):s.status]];
+  const fields=[['Class',s.grade+' · Section '+s.section],['SuHi ID',s.suhi],['Admission number',s.admission],['Group',s.group],['Age',s.age],['Gender',s.gender],['Parent consent',s.group?'Simulated for demo':s.consent|| (s.consented?'Approved':'Pending')],['Registration status',s.sourceStatus],['Scheduling',s.suhi?scRosterReason(s):s.status]];
   modal(esc(s.name),fields.filter(([,v])=>v).map(([k,v])=>`<div class="detail-pair"><span>${k}</span><strong>${esc(String(v).replaceAll('_',' '))}</strong></div>`).join(''),scRoster?'<button class="btn soft" data-roster-list>View roster</button>':'');
 });
 if(scRoster)sc.level='Named children';
@@ -199,12 +224,14 @@ function scPlanningRows(){return (scRoster||db).filter(inScope).filter(scConfigu
 function scDemoFilter(){
   if(!calendarDemo)return '';
   const groups=schoolSetup.classes.flatMap(c=>c.sections.split(',').map(section=>[scGrade(c.name),section.trim()]));
-  return `<label>Class & section<select id="sc-demo-group"><option value="">All classes and sections</option>${groups.map(([g,se])=>{
+  const cohorts=[...new Set(scRoster?.map(s=>s.group).filter(Boolean))];
+  const filter=cohorts.length?`<label>Group<select id="sc-csv-group"><option value="">All groups</option>${cohorts.map(g=>`<option value="${esc(g)}" ${sc.csvGroup===g?'selected':''}>${esc(g)}</option>`).join('')}</select></label>`:'';
+  return `${filter}<label>Class & section<select id="sc-demo-group"><option value="">All classes and sections</option>${groups.map(([g,se])=>{
     const key=JSON.stringify([g,se]);
     return `<option value="${esc(key)}" ${key===sc.demoGroup?'selected':''}>${esc(g)} · Section ${esc(se)}</option>`;
   }).join('')}</select></label>`;
 }
-function scEligibleRows(stage=sc.stage){return scPlanningRows().filter(s=>!sc.demoGroup||sc.demoGroup===JSON.stringify([String(s.grade),s.section])).filter(s=>(!sc.screening||s.done+1===+sc.screening)&&s.name.toLowerCase().includes(sc.search.toLowerCase())&&(stage==='Ready to plan'?['Due','Overdue','To re-allot'].includes(s.status):s.status===stage)).sort((a,b)=>b.days-a.days)}
+function scEligibleRows(stage=sc.stage){return scPlanningRows().filter(s=>!sc.csvGroup||s.group===sc.csvGroup).filter(s=>!sc.demoGroup||sc.demoGroup===JSON.stringify([String(s.grade),s.section])).filter(s=>(!sc.screening||s.done+1===+sc.screening)&&s.name.toLowerCase().includes(sc.search.toLowerCase())&&(stage==='Ready to plan'?['Due','Overdue','To re-allot'].includes(s.status):s.status===stage)).sort((a,b)=>b.days-a.days)}
 function scReserved(id,ignore=''){return scSlots.some(s=>s.id!==ignore&&s.status!=='Cancelled'&&!s.processed&&s.studentIds.includes(id))}
 function scBlocked(date){return schoolSetup.holidays.filter(h=>date>=h.date&&date<=(h.end||h.date))}
 function scOccurrences(slot){return [slot.date,...(slot.backup?[slot.backup]:[])]}

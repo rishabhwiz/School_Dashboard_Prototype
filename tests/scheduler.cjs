@@ -96,6 +96,16 @@ function reloadCalendar(){
   }
   return tab;
 }
+const rosterDemo=reloadCalendar();
+rosterDemo.inputCSV=['Group,SUHI ID,Name,Gender,Age,Class,Section,Admission No.',
+  'Group 1,S1,Alex,Female,12,6,A,001','Group 2,S2,Alex,Male,12,6,B,002'].join('\n');
+vm.runInContext(`
+scRoster=parseGroupRoster(inputCSV);
+schoolSetup.calendarConfigured=true;
+schoolSetup.classes=[{name:'6',sections:'A,B'}];
+sc.csvGroup='Group 1';
+if(scRoster.length!==2||scEligibleRows().length!==1||!scNameButton(scRoster[0]).includes('S1'))throw Error('Grouped roster selection failed');
+`,rosterDemo);
 const demo=reloadCalendar();
 vm.runInContext(`
 if(!calendarTools().includes('Reset demo')||calendarTools().includes('data-calendar-connect'))throw Error('Demo controls must keep sync paused');
