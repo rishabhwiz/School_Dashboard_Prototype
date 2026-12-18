@@ -4,12 +4,27 @@
   const endpoint=cloud?'https://4suhi-calendar-api.rishabh-saxena.workers.dev/api/calendar':'/api/calendar';
   const sessionKey='suhi-calendar-session';
   const pending=cloud?'suhi-cloud-calendar-v1':'suhi-calendar-export-v1';
+  const pendingBody=()=>sessionStorage.getItem(pending)||localStorage.getItem(pending);
+  function clearPending(){
+    sessionStorage.removeItem(pending);
+    localStorage.removeItem(pending);
+  }
+  function savePending(body){
+    // Roster IDs stay in the same tab as the imported CSV while awaiting sync.
+    if(cloud&&scRoster){
+      sessionStorage.setItem(pending,body);
+      localStorage.removeItem(pending);
+    }else{
+      localStorage.setItem(pending,body);
+      sessionStorage.removeItem(pending);
+    }
+  }
   let session=sessionStorage.getItem(sessionKey),remote=[],revision=0,busy=false,timer,warned=false;
   let resetting=cloud && !!localStorage.getItem('suhi-reset-active');
   const headers=()=>cloud?{Authorization:'Session '+session}:{};
   if(!cloud && (calendarDemo||!['localhost','127.0.0.1'].includes(location.hostname)||location.port!=='4173'))return;
   if(cloud){
-    window.calendarSyncStatus=()=>!session?'Connect Notion to sync changes':warned?'Save pending · Retrying':localStorage.getItem(pending)?'Syncing to Notion…':sessionStorage.getItem('suhi-notion-saved')?'Saved to Notion':'Notion connected';
+    window.calendarSyncStatus=()=>!session?'Connect Notion to sync changes':warned?'Save pending · Retrying':pendingBody()?'Syncing to Notion…':sessionStorage.getItem('suhi-notion-saved')?'Saved to Notion':'Notion connected';
     window.cloudCalendarRows=()=>admin()&&!calendarIsPreview()&&session
       ? remote.filter(s=>![...scSlots,...scEvents].some(x=>x.id===s.id)) : [];
     window.cloudUpcoming=()=>window.cloudCalendarRows().filter(s=>s.date>=scToday());
@@ -21,7 +36,7 @@
     async function refresh(manual=false){
       if(!session||resetting||!admin()||calendarIsPreview())return;
       if(refreshing)return manual&&toast('Already refreshing from Notion…');
-      if(manual&&(busy||localStorage.getItem(pending))){
+      if(manual&&(busy||pendingBody())){
         if(!busy)schedule(0);
         return toast('Local changes are still syncing. Refresh again after they save.');
       }
@@ -37,7 +52,7 @@
         if(!response.ok)throw Error();
         const data=await response.json();
         if(resetting||session!==originalSession||calendarIsPreview()||!admin())return;
-        if(revision!==originalRevision||localStorage.getItem(pending)||editingSetup()||document.querySelector('#overlay')?.firstElementChild){
+        if(revision!==originalRevision||pendingBody()||editingSetup()||document.querySelector('#overlay')?.firstElementChild){
           if(manual)toast('Refresh paused to protect local changes. Try again after saving.');
           return;
         }
@@ -73,7 +88,7 @@
       if(!admin()||calendarIsPreview())return;
       if(busy)return toast('Please wait for the current calendar save to finish.');
       modal(reset?'Reset calendar for demo?':'Connect Notion',`<form id="calendar-access">
-        <p>${reset?'This moves every record in Calendar Sessions, Classes & Sections and Calendar Setup to Notion’s Trash, across all academic years. It also clears local calendar changes and starts a blank demo with automatic sync.':'Your calendar setup, classes, drafts and published events will sync automatically, including changes in this demo.'}</p>
+        <p>${reset?'This keeps the Students roster and moves every record in Student Scheduling, Calendar Sessions, Classes & Sections and Calendar Setup to Notion’s Trash, across all academic years. It also clears local calendar changes and starts a blank demo with automatic sync.':'Your calendar setup, classes, drafts and published events will sync automatically, including changes in this demo.'}</p>
         <div class="form-field"><label for="calendar-pass">Calendar password</label><input type="password" id="calendar-pass" minlength="20" required autocomplete="current-password"></div>
         <p role="alert"></p><div class="row-actions"><button type="button" class="btn secondary" data-action="close">Cancel</button><button type="submit" class="btn ${reset?'danger':'primary'}">${reset?'Clear Notion & reset':'Connect'}</button></div></form>`);
       document.querySelector('#calendar-access').onsubmit=async e=>{
@@ -99,7 +114,7 @@
           session=result.session;
           sessionStorage.setItem(sessionKey,session);
           if(reset){
-            localStorage.removeItem(pending);
+            clearPending();
             localStorage.removeItem('suhi-reset-active');sessionStorage.removeItem('suhi-notion-saved');
             localStorage.setItem('suhi-calendar-reset',String(Date.now()));
             for(const key of ['suhi-scheduler-manual-v2','suhi-calendar-setup-manual-v2']){
@@ -137,7 +152,7 @@
         toast('Calendar reset in another tab. Close this tab and use the new demo.');
       }
     });
-    window.addEventListener('pageshow',()=>{if(session&&!localStorage.getItem(pending))refresh()});
+    window.addEventListener('pageshow',()=>{if(session&&!pendingBody())refresh()});
   }
   function snapshot() {
     const {academicYear:year,yearStart:start,yearEnd:end} = schoolSetup;
@@ -149,6 +164,9 @@
       const students = s.studentIds ? scRows(s) : [];
       const grades = new Set(students.map(x=>String(x.grade)));
       return {
+        ...(cloud&&scRoster&&s.studentIds&&students.length===s.studentIds.length&&students.every(x=>x.suhi)
+          ? {assignments:students.map((x,i)=>({suhi:x.suhi,attendance:scAttendance(s,x.id),grade:String(x.grade),section:x.section,batch:Math.floor(i/(s.batch||5))+1}))}
+          : {}),
         id:s.id, title:s.title || 'Screening '+s.screening, screening:s.screening || null,
         date:s.date, start:s.start, end:s.end, kiosk:s.kiosk || '', status:s.status,
         classes:classes.filter(c=>grades.has(scGrade(c.name))).map(c=>c.name),
@@ -162,14 +180,25 @@
     if(cloud&&label)label.textContent=window.calendarSyncStatus();
   }
   async function send() {
-    const body = localStorage.getItem(pending);
+    const body = pendingBody();
     if (resetting || (cloud && !session) || !body || busy || calendarIsPreview() || !admin()) return;
     busy = true;
     try {
       const response = await fetch(endpoint,{method:'POST',headers:{...headers(),'Content-Type':'application/json'},body});
       if(response.status===401&&cloud){session=null;sessionStorage.removeItem(sessionKey);render();toast('Reconnect Notion to resume sync.');return}
-      if(response.status !== 204) throw Error();
-      if(localStorage.getItem(pending) === body) localStorage.removeItem(pending);
+      if(response.status===202){warned=false;return}
+      if(response.status===409){
+        if(!warned)toast('Sync paused. Check for missing or duplicate SuHi IDs in Notion Students.');
+        warned=true;return;
+      }
+      if(cloud&&JSON.parse(body).sessions.some(s=>s.assignments!==undefined)){
+        if(response.status===204){
+          if(!warned)toast('Update the Cloudflare Worker to sync student assignments.');
+          warned=true;return;
+        }
+        if(response.status!==200||!(await response.json()).assignmentsSaved)throw Error();
+      }else if(response.status !== 204) throw Error();
+      if(pendingBody() === body) clearPending();
       if(cloud)sessionStorage.setItem('suhi-notion-saved','yes');
       if(warned) toast('Calendar synced to Notion.');
       warned = false;
@@ -178,7 +207,7 @@
       warned = true;
     } finally {
       busy = false;showStatus();
-      if(localStorage.getItem(pending)) schedule(warned ? 30000 : 500);
+      if(pendingBody()) schedule(warned ? 30000 : 500);
     }
   }
   function schedule(delay) {
@@ -187,11 +216,11 @@
   }
   window.queueCalendarSync = () => {
     if(resetting || calendarIsPreview() || !admin() || !schoolSetup.calendarConfigured) return;
-    try { revision++;localStorage.setItem(pending,snapshot()); showStatus();schedule(600); if(cloud&&!session)setTimeout(()=>toast("Saved locally. Connect Notion on Overview to sync."),800); }
+    try { revision++;savePending(snapshot()); showStatus();schedule(600); if(cloud&&!session)setTimeout(()=>toast("Saved locally. Connect Notion on Overview to sync."),800); }
     catch { toast('Calendar saved locally. Unable to queue Notion sync.'); }
   };
   window.addEventListener('pageshow',showStatus);
   window.addEventListener('online',send);
   window.addEventListener('pageshow',send);
-  if(!cloud && !localStorage.getItem(pending)) window.queueCalendarSync();
+  if(!cloud && !pendingBody()) window.queueCalendarSync();
 })();

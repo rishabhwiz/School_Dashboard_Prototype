@@ -262,3 +262,6 @@ button.metric-card:hover{transform:translateY(-2px);box-shadow:0 5px 16px #161c4
 .sc-result{width:100%;border:0;border-top:1px solid var(--line);background:white;padding:13px 16px;flex-wrap:wrap;cursor:pointer;text-align:left;color:var(--muted);font-size:13px}
 .sc-result strong{flex:1 1 180px;color:var(--ink);overflow-wrap:anywhere}
 .sc-result:hover{background:#faf8ff}
+.sc-attendance{display:inline-flex;align-items:center;justify-content:flex-end;gap:10px;flex-wrap:wrap}
+.sc-attendance .textbtn{white-space:nowrap;min-height:32px;font-size:13px}
+.sc-roster-details .detail-pair,.sc-operator-roster>div{flex-wrap:wrap}

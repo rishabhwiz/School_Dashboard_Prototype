@@ -128,6 +128,9 @@ const group=scEligibleRows().filter(s=>s.section==='Z').slice(0,5);
 const slot={...scDraftDefaults(group),id:'demo-test',studentIds:group.map(s=>s.id),screening:1,status:'Draft',batch:5,backup:'',history:[],exceptions:[],results:{},reason:''};
 scSlots.push(slot);
 if(scPublish([slot.id]).length||!demoSessionDetails(group[0]).includes('Batch 1'))throw Error('Demo publish failed');
+if(!scToggleAbsent(slot,group[0].id)||scAttendance(slot,group[0].id)!=='Absent'||scAttendance(slot,group[1].id)!=='Unmarked')throw Error('Individual absence failed');
+if(!scToggleAbsent(slot,group[0].id)||scAttendance(slot,group[0].id)!=='Unmarked')throw Error('Undo failed');
+scToggleAbsent(slot,group[0].id);
 studentDetail(group[0].id);
 if(!document.querySelector('#overlay').innerHTML.includes('View session'))throw Error('Missing session link');
 const names=db.map(s=>'Student '+s.id);
@@ -141,6 +144,7 @@ eventDetail(slot.id);
 if(!document.querySelector('#overlay').innerHTML.includes('data-roster-student'))throw Error('Missing student links');
 `,demo);
 vm.runInContext(`
+if(scAttendance(scSlots[0],scSlots[0].studentIds[0])!=='Absent')throw Error('Absence lost on reload');
 if(db.length!==210)throw Error('Duplicate on reload');
 if(!demoSessionDetails(scRows(scSlots[0])[0]).includes('Published'))throw Error('Student schedule lost on reload');
 switchCalendarDemo(true);

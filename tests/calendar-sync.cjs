@@ -4,7 +4,7 @@ let click,message,pending=false,requests=0,status=200;
 const context={
   location:{origin:'https://rishabhwiz.github.io'},window:{addEventListener(){}},
   document:{addEventListener(type,fn){if(type==='click')click=fn},querySelector(sel){return sel==='[data-calendar-connect]'?button:null}},
-  sessionStorage:{getItem:()=> 'session',removeItem(){}},
+  sessionStorage:{getItem:key=>key==='suhi-calendar-session'?'session':null,removeItem(){}},
   localStorage:{getItem:key=>pending&&key==='suhi-cloud-calendar-v1'},
   admin:()=>true,calendarIsPreview:()=>false,calendarDemo:true,scRoster:null,
   calendarPopulatedDraft:{complete:true},calendarPopulatedEditing:false,

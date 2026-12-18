@@ -1,5 +1,7 @@
 // Cloudflare Worker. Configure NOTION_TOKEN and CALENDAR_PASSWORD as secrets.
 const sources = ['4378d0a6-fa2b-8104-96af-000bcb1cf1c6','4378d0a6-fa2b-8116-8458-000baf1c60e5','4378d0a6-fa2b-8169-b34e-000bd38ba92e'];
+const studentsSource='43a8d0a6-fa2b-810b-a64d-000b6e9b1949';
+const assignmentsSource='43a8d0a6-fa2b-818a-8a90-000b2819d523';
 const origin = 'https://rishabhwiz.github.io';
 const title = s => ({title:[{text:{content:s}}]});
 const relation = ids => ({relation:ids.map(id=>({id}))});
@@ -42,7 +44,7 @@ async function calendar(env,input,reset=false){
   const [years,classes,sessions]=await Promise.all(sources.map(read));
   if(reset){
     // Archive dependent rows first. Limit each request to stay within Worker limits.
-    const records=[...sessions,...classes,...years];
+    const records=[...await read(assignmentsSource),...sessions,...classes,...years];
     for(const row of records.slice(0,20)){
       await new Promise(resolve=>setTimeout(resolve,380));
       await api('pages/'+row.id,{in_trash:true},'PATCH');
@@ -76,13 +78,31 @@ async function calendar(env,input,reset=false){
   requireValid(new Set(groups.map(c=>c.name)).size===groups.length&&new Set(slots.map(s=>s.id)).size===slots.length);
   for(const c of groups)requireValid(valid(c.name)&&day(c.start)&&day(c.end)&&c.start<=c.end&&c.sections.every(valid));
   for(const s of slots)requireValid(valid(s.id)&&valid(s.title)&&day(s.date)&&[s.start,s.end].every(t=>/^\d\d:\d\d$/.test(t))&&s.start<s.end&&s.sections.every(valid)&&s.classes.every(n=>groups.some(c=>c.name===n))&&['Draft','Published','Completed','Cancelled'].includes(s.status));
+  const hasRoster=slots.some(s=>s.assignments!==undefined);
+  const roster=new Map(),assignments=hasRoster?await read(assignmentsSource):[];
+  if(hasRoster){
+    for(const row of await read(studentsSource)){
+      const key=string(row.properties['SuHi ID']).trim();
+      if(key)roster.set(key,roster.has(key)?null:row.id);
+    }
+    for(const s of slots)if(s.assignments!==undefined){
+      requireValid(Array.isArray(s.assignments)&&s.screening&&new Set(s.assignments.map(a=>a.suhi)).size===s.assignments.length);
+      for(const a of s.assignments){
+        requireValid((a.attendance===undefined||['Absent','Present','Unmarked'].includes(a.attendance))&&valid(a.suhi)&&valid(a.grade)&&valid(a.section)&&Number.isInteger(a.batch)&&a.batch>0);
+        if(!roster.get(a.suhi))throw Error('roster mismatch');
+      }
+    }
+  }
+  let writes=0;
   async function save(i,rows,match,props){
     const hits=rows.filter(r=>match(r.properties));
     if(hits.length>1)throw Error('Duplicate key');
     const old=hits[0];
     if(old){
       for(const [key,v] of Object.entries(props)){
-        const p=old.properties[key],kind=p.type;
+        const p=old.properties[key];
+        if(!p)continue;
+        const kind=p.type;
         const normalize=x=>JSON.stringify(x.map(x=>kind==='relation'?x.id:x.name).sort());
         const same=kind==='title'||kind==='rich_text'?string(p)===v[kind][0].text.content:
           kind==='relation'||kind==='multi_select'?normalize(p[kind])===normalize(v[kind]):
@@ -92,9 +112,10 @@ async function calendar(env,input,reset=false){
       }
       if(!Object.keys(props).length)return old.id;
     }
+    if(++writes>18)throw Error('continue sync');
     await new Promise(resolve=>setTimeout(resolve,360));
     const row=old?await api('pages/'+old.id,{properties:props},'PATCH'):
-      await api('pages',{parent:{type:'data_source_id',data_source_id:sources[i]},properties:props});
+      await api('pages',{parent:{type:'data_source_id',data_source_id:i===3?assignmentsSource:sources[i]},properties:props});
     return row.id;
   }
   const id=await save(0,years,p=>string(p['Academic Year'])===year,{
@@ -104,10 +125,30 @@ async function calendar(env,input,reset=false){
     Class:title(c.name),'Academic Year':relation([id]),Sections:tags(c.sections),'Class Start':date(c.start),'Class End':date(c.end)}));
   for(const s of slots){
     const stamp=t=>s.date+'T'+t+':00+05:30';
-    await save(2,sessions,p=>string(p['Session ID'])===s.id,{
+    const sessionId=await save(2,sessions,p=>string(p['Session ID'])===s.id,{
       'Session ID':{rich_text:[{text:{content:s.id}}]},Session:title(s.title),Classes:relation(s.classes.map(n=>ids.get(n))),
       Sections:tags(s.sections),Schedule:{date:{start:stamp(s.start),end:stamp(s.end)}},Screening:{number:s.screening},
       Kiosk:{rich_text:[{text:{content:s.kiosk}}]},Status:{select:{name:s.status}}});
+    if(!s.assignments)continue;
+    const linked=assignments.filter(r=>r.properties['Calendar Session'].relation.some(x=>x.id===sessionId));
+    const assigned=new Set();
+    const rich=value=>({rich_text:[{text:{content:value}}]});
+    for(const a of s.assignments){
+      const studentId=roster.get(a.suhi);
+      assigned.add(studentId);
+      await save(3,linked,p=>p.Student.relation.some(x=>x.id===studentId),{
+        Assignment:title('S'+s.screening+' · Batch '+a.batch+' · '+a.suhi),
+        ...(a.attendance?{Attendance:{select:{name:a.attendance}}}:{}),
+        Student:relation([studentId]),'Calendar Session':relation([sessionId]),
+        Schedule:{date:{start:stamp(s.start),end:stamp(s.end)}},
+        Screening:{number:s.screening},Batch:{number:a.batch},Class:rich(a.grade),
+        Section:rich(a.section),Kiosk:rich(s.kiosk),Status:{select:{name:s.status}}
+      });
+    }
+    for(const row of linked){
+      if(row.properties.Student.relation.some(x=>assigned.has(x.id)))continue;
+      await save(3,[row],()=>true,{Status:{select:{name:'Removed'}}});
+    }
   }
 }
 export default {
@@ -144,7 +185,11 @@ export default {
       const data=JSON.parse(raw);
       requireValid(data);
       await calendar(env,data);
+      if(data.sessions.some(s=>s.assignments!==undefined))return reply(200,{assignmentsSaved:true});
       return reply(204);
-    }catch(e){return reply(e.message==='invalid'||e instanceof SyntaxError?400:502)}
+    }catch(e){
+      if(e.message==='continue sync')return reply(202,{pending:true});
+      if(e.message==='roster mismatch')return reply(409,{error:'Student ID missing or duplicated in Students'});
+      return reply(e.message==='invalid'||e instanceof SyntaxError?400:502)}
   }
 };
