@@ -185,6 +185,12 @@ for(const count of [6,10,25,30,90]){
   const ids=scSlots.flatMap(d=>d.studentIds);
   if(sc.selection.size||ids.length!==count||new Set(ids).size!==count||scSlots.some(d=>d.status!=='Draft'||d.batch!==5))throw Error('Failed to save '+count);
 }
+scSlots=[];
+const completions=scRoster.slice(0,25).map(s=>({suhi:s.suhi,screening:1,date:'2026-12-17'}));
+sc.selection=new Set(scRoster.map(s=>s.id));
+scApplyHistory(completions);scApplyHistory(completions);
+if(scEligibleRows('Due').length!==65||sc.selection.size!==65||scRoster.length!==90||scDueDate(scRoster[0])!=='2027-01-16')throw Error('Incorrect completion handling');
+scRoster.forEach(s=>{s.done=0;s.prev=null;s.status='Due'});
 scSlots=[];schoolSetup.working=[];sc.selection=new Set(scRoster.slice(0,25).map(s=>s.id));
 press('build');
 if(!document.querySelector('#overlay').innerHTML.includes('No available slot'))throw Error('Missing no-slot explanation');

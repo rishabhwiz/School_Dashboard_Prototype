@@ -142,6 +142,7 @@ function scNameButton(s){
 }
 function scRosterReason(s){
   if(!s.group&&s.consent!=='APPROVED')return 'Consent '+s.consent.toLowerCase().replaceAll('_',' ');
+  if(s.done&&s.prev&&s.status==='Not yet eligible')return 'S'+s.done+' completed '+dateLabel(s.prev)+' · Next eligible '+dateLabel(scDueDate(s));
   if(s.sourceStatus==='SCREENING_DONE')return 'Screening completed · previous screening date and number needed';
   if(!s.registered)return 'Registration required';
   if(!scConfiguredStudent(s))return 'Class or section outside setup';
@@ -172,6 +173,7 @@ document.addEventListener('change',async e=>{
     sc.csvGroup='';sc.demoGroup='';
     if(calendarDemo||grouped){state.grades=[];state.sections=[];state.genders=[]}
     scRoster=rows;
+    scApplyHistory();
     sc.selection.clear();sc.planPage=1;sc.level='Named children';sc.search='';sc.stage='Due';sc.screening='';
     if(!schoolSetup.calendarConfigured){
       calendarSetupCapture();
@@ -228,6 +230,26 @@ function scConfiguredStudent(student){
     const name=c.name.trim().replace(/^(grade|class)\s*/i,'').replace(/^0+(?=\d)/,'').replace(/(\d)(st|nd|rd|th)$/i,'$1');
     return name===grade && c.sections.split(',').some(x=>x.trim().toLowerCase()===section);
   });
+}
+// Historical screenings are linked by SuHi ID, never by CSV position or name.
+let scHistoryByStudent=new Map();
+function scApplyHistory(records){
+  if(records)scHistoryByStudent=new Map(records.map(r=>[r.suhi,r]));
+  if(!scRoster)return;
+  for(const student of scRoster){
+    const record=scHistoryByStudent.get(student.suhi);
+    if(record&&student.done<record.screening){
+      student.done=record.screening;
+      student.prev=record.date;
+      sc.selection.delete(student.id);
+      student.status='Not yet eligible';
+    }
+    if(student.done&&student.registered&&student.consented&&student.status==='Not yet eligible'){
+      const due=scDueDate(student);
+      if(due<=scToday())student.status='Due';
+    }
+  }
+  sc.planPage=1;
 }
 function scPlanningRows(){return (scRoster||db).filter(inScope).filter(scConfiguredStudent).filter(s=>s.registered&&s.consented&&s.done<catalogue.length)}
 function scDemoFilter(){

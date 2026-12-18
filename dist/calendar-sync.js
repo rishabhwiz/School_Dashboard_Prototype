@@ -28,6 +28,24 @@
     window.cloudCalendarRows=()=>admin()&&!calendarIsPreview()&&session
       ? remote.filter(s=>![...scSlots,...scEvents].some(x=>x.id===s.id)) : [];
     window.cloudUpcoming=()=>window.cloudCalendarRows().filter(s=>s.date>=scToday());
+    // The existing Worker exposes historical sessions only through its detail endpoint.
+    async function loadHistory(){
+      const id='history-s1-20261217-group1-25';
+      const response=await fetch(endpoint+'?sessionId='+encodeURIComponent(id),{headers:headers(),cache:'no-store'});
+      if(!response.ok)throw Error();
+      const data=await response.json();
+      if(data.screening!==1||!Array.isArray(data.children))throw Error();
+      return data.children.filter(c=>c.suhi&&c.attendance==='Present').map(c=>({suhi:c.suhi,screening:1,date:'2026-12-17'}));
+    }
+    async function applyHistory(){
+      const current=session;
+      const history=await loadHistory().catch(()=>null);
+      if(resetting||session!==current||calendarIsPreview()||!admin())return;
+      if(!history)return false;
+      scApplyHistory(history);
+      if(scRoster)scStoreCalendar();
+      return true;
+    }
     async function openCloudDetail(id){
       const row=window.cloudCalendarRows().find(item=>item.id===id);
       if(!row)return toast('Refresh the calendar to see this session.');
@@ -79,6 +97,11 @@
           return;
         }
         remote=data?.sessions||[];
+        let historyFailed=false;
+        if(typeof scApplyHistory==='function'&&data?.yearStart<='2026-12-17'&&data?.yearEnd>='2026-12-17'){
+          historyFailed=await applyHistory()===false;
+          if(resetting||session!==originalSession||calendarIsPreview()||!admin()||revision!==originalRevision||editingSetup()||document.querySelector('#overlay')?.firstElementChild)return;
+        }
         if(data&&(manual||!schoolSetup.calendarConfigured)){
           const {sessions,...setup}=data;
           const classesChanged=JSON.stringify(schoolSetup.classes)!==JSON.stringify(setup.classes);
@@ -99,7 +122,8 @@
           scStoreCalendar();
         }
         render();
-        if(manual)toast(data?'Calendar refreshed from Notion.':'No calendar found in Notion. Local data kept.');
+        if(historyFailed)toast('Could not check December screening history. Refresh from Notion before scheduling.');
+        else if(manual)toast(data?'Calendar refreshed from Notion.':'No calendar found in Notion. Local data kept.');
       }catch{toast('Notion unavailable. Your local calendar is still here.')}
       finally{
         refreshing=false;
@@ -150,7 +174,10 @@
           }
           closeModal();
           render();
-          if(schoolSetup.calendarConfigured)window.queueCalendarSync();
+          if(schoolSetup.calendarConfigured){
+            if(schoolSetup.yearStart<='2026-12-17'&&schoolSetup.yearEnd>='2026-12-17'){await applyHistory();render()}
+            window.queueCalendarSync();
+          }
           else await refresh();
           toast('Notion connected. Automatic sync is on.');
         }catch(err){
