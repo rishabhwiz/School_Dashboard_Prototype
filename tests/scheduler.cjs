@@ -159,3 +159,33 @@ switchCalendarDemo(true);
 `,reloadCalendar());
 vm.runInContext("if(scSlots.length||schoolSetup.calendarConfigured)throw Error('Demo restart failed');switchCalendarDemo(false)",reloadCalendar());
 if(cache.has('suhi-calendar-demo')||cache.get('suhi-scheduler-manual-v2')!==originalCalendar||cache.get('suhi-demo')!==originalRoster)throw Error('Saved calendar or roster changed');
+
+// Exercise the actual planner click listener, including the review and save actions.
+const listeners=[];
+const flow=vm.createContext({...context,document:{...context.document,addEventListener(type,fn){
+  if(type==='click')listeners.push(fn);
+}},sessionStorage:{getItem(){return null},setItem(){},removeItem(){}}});
+for(const f of ['entry','app','calendar-onboarding','scheduler'])vm.runInContext(fs.readFileSync('dist/'+f+'.js','utf8'),flow);
+flow.press=action=>{
+  const button={dataset:{sc:action}};
+  const listener=listeners.find(fn=>String(fn).includes('scAction(el.dataset.sc'));
+  listener({target:{closest:()=>button}});
+};
+vm.runInContext(`
+entry.verified=true;entry.complete=true;state.role='School admin';state.page='calendar';sc.tab='plan';
+render=()=>{};scSlots=[];scEvents=[];
+schoolSetup.calendarConfigured=true;
+schoolSetup.classes=['6','7','8'].map(name=>({name,sections:'A,B,C,D'}));
+scRoster=Array.from({length:90},(_,i)=>({id:-i-1,suhi:'TEST'+i,name:'Example '+i,grade:6+i%3,section:'ABCD'[i%4],registered:true,consented:true,done:0,days:0,status:'Due',group:'Group 1'}));
+for(const count of [6,10,25,30,90]){
+  scSlots=[];sc.selection=new Set(scRoster.slice(0,count).map(s=>s.id));
+  press('build');
+  if(!document.querySelector('#overlay').innerHTML.includes('data-sc="save-split"'))throw Error('No review for '+count);
+  press('save-split');
+  const ids=scSlots.flatMap(d=>d.studentIds);
+  if(sc.selection.size||ids.length!==count||new Set(ids).size!==count||scSlots.some(d=>d.status!=='Draft'||d.batch!==5))throw Error('Failed to save '+count);
+}
+scSlots=[];schoolSetup.working=[];sc.selection=new Set(scRoster.slice(0,25).map(s=>s.id));
+press('build');
+if(!document.querySelector('#overlay').innerHTML.includes('No available slot'))throw Error('Missing no-slot explanation');
+`,flow);
