@@ -13,6 +13,8 @@ globalThis.fetch=async(url,{body,method})=>{
   }
   const source=url.split('/').at(-2);
   if(url.endsWith('/query')){
+    const {filter}=JSON.parse(body);
+    assert.ok(filter===undefined||typeof filter?.property==='string','Invalid Notion filter');
     if(!tables.has(source))tables.set(source,[]);
     return Response.json({results:tables.get(source)});
   }
@@ -58,7 +60,7 @@ assert.equal((await call('/reset',direct,{})).status,400);
 assert.equal([...tables.values()].flat().length,3);
 const rosterId='43a8d0a6-fa2b-810b-a64d-000b6e9b1949';
 const assignmentsId='43a8d0a6-fa2b-818a-8a90-000b2819d523';
-tables.set(rosterId,[{id:'student1',properties:{'SuHi ID':{rich_text:[{plain_text:'TEST1'}]}}}]);
+tables.set(rosterId,[{id:'student1',properties:{'Student Name':{title:[{plain_text:'Test Student'}]},'SuHi ID':{rich_text:[{plain_text:'TEST1'}]}}}]);
 data.sessions[0].assignments=[{suhi:'unknown',grade:'6',section:'A',batch:1}];
 assert.equal((await request(data)).status,409);
 data.sessions[0].assignments[0].suhi='TEST1';
@@ -75,9 +77,13 @@ for(const attendance of ['Absent','Unmarked','Present']){
   assert.equal(record.Status.select.name,'Published');
   assert.equal(tables.get(assignmentsId).length,1);
 }
+const detail=async()=>worker.fetch(new Request('https://example.org/api/calendar?sessionId=one',{headers:{Origin:'https://rishabhwiz.github.io',Authorization:signed}}),env).then(r=>r.json());
+assert.equal((await detail()).children[0].name,'Test Student');
+assert.equal((await detail()).children[0].attendance,'Present');
 data.sessions[0].assignments=[];
 assert.equal((await (await request(data)).json()).assignmentsSaved,true);
 assert.equal(record.Status.select.name,'Removed');
+assert.equal((await detail()).children.length,0);
 delete data.sessions[0].assignments;
 const reset=await call('/reset',direct,confirm);
 assert.equal(reset.status,200);

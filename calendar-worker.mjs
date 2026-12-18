@@ -23,7 +23,7 @@ async function issueSession(env){
   const nonce=crypto.randomUUID();
   return nonce+'.'+await sessionSignature(env,nonce);
 }
-async function calendar(env,input,reset=false){
+async function calendar(env,input,reset=false,detailId=null){
   async function api(path,body,method='POST'){
     const r=await fetch('https://api.notion.com/v1/'+path,{
       method,headers:{Authorization:'Bearer '+env.NOTION_TOKEN,'Notion-Version':'2026-03-11','Content-Type':'application/json'},
@@ -32,16 +32,33 @@ async function calendar(env,input,reset=false){
     if(!r.ok) throw Error('Notion '+r.status);
     return r.json();
   }
-  async function read(id){
+  async function read(id,filter){
     let cursor, out=[];
     do {
-      const page=await api('data_sources/'+id+'/query',{start_cursor:cursor});
+      const page=await api('data_sources/'+id+'/query',{start_cursor:cursor,filter});
       out.push(...page.results);
       cursor=page.next_cursor;
     } while(cursor);
     return out;
   }
-  const [years,classes,sessions]=await Promise.all(sources.map(read));
+  if(detailId){
+    const matches=(await read(sources[2],{property:'Session ID',rich_text:{equals:detailId}}))
+      .filter(r=>string(r.properties['Session ID'])===detailId);
+    requireValid(matches.length===1);
+    const {id,properties:p}=matches[0];
+    const linked=(await read(assignmentsSource,{property:'Calendar Session',relation:{contains:id}}))
+      .filter(r=>r.properties['Calendar Session'].relation.some(x=>x.id===id)&&r.properties.Status.select?.name!=='Removed');
+    const people=new Map();
+    if(linked.length)for(const row of await read(studentsSource))people.set(row.id,row.properties);
+    const children=linked.map(({properties:a})=>{
+      const child=people.get(a.Student.relation[0]?.id);
+      return {name:child?string(child['Student Name']):'Student unavailable',
+        suhi:child?string(child['SuHi ID']):'',grade:string(a.Class),section:string(a.Section),
+        batch:a.Batch.number,attendance:a.Attendance?.select?.name||'Unmarked'};
+    }).sort((a,b)=>a.batch-b.batch||a.name.localeCompare(b.name));
+    return {kiosk:string(p.Kiosk),screening:p.Screening.number,children};
+  }
+  const [years,classes,sessions]=await Promise.all(sources.map(id=>read(id)));
   if(reset){
     // Archive dependent rows first. Limit each request to stay within Worker limits.
     const records=[...await read(assignmentsSource),...sessions,...classes,...years];
@@ -178,7 +195,7 @@ export default {
         const nonce=auth.match(/^Session ([a-f0-9-]{36})\./)?.[1];
         if(!nonce||auth!=='Session '+nonce+'.'+await sessionSignature(env,nonce))return reply(401);
       }
-      if(req.method==='GET')return reply(200,await calendar(env,null));
+      if(req.method==='GET')return reply(200,await calendar(env,null,false,new URL(req.url).searchParams.get('sessionId')));
       if(req.method!=='POST')return reply(405);
       const raw=await req.text();
       if(raw.length>2000000)return reply(413);

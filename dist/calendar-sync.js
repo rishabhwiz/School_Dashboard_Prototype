@@ -28,6 +28,28 @@
     window.cloudCalendarRows=()=>admin()&&!calendarIsPreview()&&session
       ? remote.filter(s=>![...scSlots,...scEvents].some(x=>x.id===s.id)) : [];
     window.cloudUpcoming=()=>window.cloudCalendarRows().filter(s=>s.date>=scToday());
+    async function openCloudDetail(id){
+      const row=window.cloudCalendarRows().find(item=>item.id===id);
+      if(!row)return toast('Refresh the calendar to see this session.');
+      const fields=[['Date',dateLabel(row.date)],['Time',row.time+' IST'],['Classes / sections',row.sections||'School-wide']];
+      const pairs=items=>items.map(([label,value])=>`<div class="detail-pair"><span>${label}</span><strong>${esc(String(value))}</strong></div>`).join('');
+      modal(esc(row.title),`<div class="row-actions"><span class="badge">${esc(row.category)}</span><span class="sub">Notion</span></div>${pairs(fields)}<div id="cloud-session-details" aria-live="polite">Loading session details…</div>`,'',false,true);
+      const panel=document.querySelector('#cloud-session-details');
+      try{
+        const response=await fetch(endpoint+'?sessionId='+encodeURIComponent(id),{headers:headers(),cache:'no-store'});
+        if(!response.ok)throw Error();
+        const data=await response.json();
+        if(!panel.isConnected||!admin()||calendarIsPreview())return;
+        if(!Array.isArray(data?.children)){
+          panel.textContent='The current calendar service only provides the session summary. Update the Cloudflare Worker for student details.';
+          return;
+        }
+        panel.innerHTML=(data.kiosk?pairs([['Kiosk',data.kiosk]]):'')+(data.screening?
+          `<h3 class="sc-modal-subtitle">Students · ${data.children.length}</h3>`+
+          (data.children.length?data.children.map(child=>`<details class="sc-roster-details"><summary>${esc(child.name)} · Batch ${child.batch} · ${esc(child.attendance)}</summary>${pairs([['SuHi ID',child.suhi||'—'],['Class',child.grade+' · Section '+child.section]])}</details>`).join(''):
+          '<p class="scope-note">No student assignments are linked to this screening in Notion yet.</p>'):'');
+      }catch{panel.textContent='Could not load additional details. Refresh from Notion and try again.'}
+    }
     let refreshing=false;
     function editingSetup(){
       const draft=calendarPopulatedDraft;
@@ -140,6 +162,8 @@
       };
     };
     document.addEventListener('click',e=>{
+      const detail=e.target.closest('[data-cloud-session]');
+      if(detail?.dataset?.cloudSession)return openCloudDetail(detail.dataset.cloudSession);
       if(!e.target.closest('[data-calendar-connect]'))return;
       if(resetting)return window.openCalendarAccess(true);
       if(session)return refresh(true);

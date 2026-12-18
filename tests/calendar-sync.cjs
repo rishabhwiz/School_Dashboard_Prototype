@@ -25,6 +25,18 @@ const refresh=()=>click({target:{closest:()=>button}});
   assert.match(message,/refreshed/);
   assert.equal(context.schoolSetup.classes[0].name,'5');
   assert.deepEqual(slot,{id:'s1',studentIds:[42],status:'Published',date:'2026-12-18',start:'10:00',end:'11:00'});
+  const panel={isConnected:true};
+  const originalFetch=context.fetch;
+  context.document.querySelector=sel=>sel==='#cloud-session-details'?panel:button;
+  context.modal=()=>{};context.esc=String;context.dateLabel=String;
+  context.window.cloudCalendarRows=()=>[{id:'remote',title:'Screening 1',time:'09:45',date:'2026-12-18',category:'Published'}];
+  context.fetch=async url=>{
+    assert.match(url,/sessionId=remote/);
+    return {ok:true,json:async()=>({screening:1,kiosk:'K01',children:[{name:'Alex',batch:1,attendance:'Unmarked',grade:'6',section:'A'}]})};
+  };
+  await click({target:{closest:()=>({dataset:{cloudSession:'remote'}})}});
+  assert.match(panel.innerHTML,/Alex · Batch 1/);
+  context.fetch=originalFetch;
   pending=true;
   await refresh();
   assert.equal(requests,1);
