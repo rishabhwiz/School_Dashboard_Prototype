@@ -124,6 +124,14 @@ entry.verified=true;entry.complete=true;
 calendarSetupCommit({year:'2026',start:'2026-04-01',end:'2027-03-31',classes:[{name:'Grade 1',sections:'A, B'},{name:'12',sections:'Z'}]});
 if(db.length!==211||studentTableRows().length!==211||overview().includes('View all students'))throw Error('Unexpected demo roster visibility');
 for(const group of ['1A','1B','12Z'])if(scEligibleRows().filter(s=>String(s.grade)+s.section===group).length<5)throw Error('Missing demo batch');
+if(!scNextBatch()||sc.selection.size!==5||!scNextBatch()||sc.selection.size!==10)throw Error('Select next 5 must accumulate');
+sc.selection.clear();
+for(const count of [6,10,30,90]){
+  const picked=scEligibleRows().slice(0,count);
+  const drafts=scSplitDrafts(picked,5);
+  const assigned=drafts.flatMap(d=>d.studentIds);
+  if(assigned.length!==count||new Set(assigned).size!==count||drafts.some(d=>d.batch!==5||scRules(d,drafts).hard.length||scCapacity(d,drafts)<d.studentIds.length))throw Error('Invalid multi-batch drafts for '+count);
+}
 const group=scEligibleRows().filter(s=>s.section==='Z').slice(0,5);
 const slot={...scDraftDefaults(group),id:'demo-test',studentIds:group.map(s=>s.id),screening:1,status:'Draft',batch:5,backup:'',history:[],exceptions:[],results:{},reason:''};
 scSlots.push(slot);
